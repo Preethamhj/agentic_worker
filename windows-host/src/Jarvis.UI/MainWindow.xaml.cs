@@ -4,11 +4,12 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Wpf.Ui.Controls;
 
 namespace Jarvis.UI;
 
 /// <summary>Main WPF task, evidence, audit history, and read-only settings surface.</summary>
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
     private readonly MainWindowViewModel _viewModel;
 
