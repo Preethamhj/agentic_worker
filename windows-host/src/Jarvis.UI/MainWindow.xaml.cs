@@ -1,4 +1,9 @@
 using System.Windows;
+using System.Runtime.InteropServices;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Jarvis.UI;
 
@@ -6,6 +11,13 @@ namespace Jarvis.UI;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(
+        IntPtr hwnd,
+        int attribute,
+        ref int attributeValue,
+        int attributeSize);
 
     /// <summary>Creates the UI around the shared orchestration host view model.</summary>
     public MainWindow(MainWindowViewModel viewModel)
@@ -76,6 +88,51 @@ public partial class MainWindow : Window
     {
         if (_viewModel.GoogleAccount is { } googleAccount)
             await googleAccount.LoadAsync();
+
+        ApplyWindowsBackdrop();
+        var fade = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(280),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void ApplyWindowsBackdrop()
+    {
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        var darkMode = 1;
+        _ = DwmSetWindowAttribute(handle, 20, ref darkMode, sizeof(int));
+        var mica = 2;
+        _ = DwmSetWindowAttribute(handle, 38, ref mica, sizeof(int));
+        var rounded = 2;
+        _ = DwmSetWindowAttribute(handle, 33, ref rounded, sizeof(int));
+        Background = (Brush)FindResource("AppBackgroundBrush");
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+            DragMove();
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void Maximize_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 
     private async void ConnectGoogle_Click(object sender, RoutedEventArgs e)

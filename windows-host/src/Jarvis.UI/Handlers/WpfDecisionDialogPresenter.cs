@@ -144,8 +144,11 @@ public sealed class WpfDecisionDialogPresenter : IDecisionDialogPresenter
             ResizeMode = ResizeMode.CanResize,
             ShowInTaskbar = true,
             Topmost = true,
-            Background = SystemColors.WindowBrush,
-            Foreground = SystemColors.WindowTextBrush
+            WindowStyle = WindowStyle.SingleBorderWindow,
+            Background = Application.Current?.TryFindResource("AppBackgroundBrush") as System.Windows.Media.Brush
+                ?? SystemColors.WindowBrush,
+            Foreground = Application.Current?.TryFindResource("PrimaryTextBrush") as System.Windows.Media.Brush
+                ?? SystemColors.WindowTextBrush
         };
         AutomationProperties.SetName(window, title);
         if (Application.Current?.MainWindow is { } owner && owner != window)
@@ -157,16 +160,21 @@ public sealed class WpfDecisionDialogPresenter : IDecisionDialogPresenter
     {
         var badge = new Border
         {
-            BorderBrush = SystemColors.WindowTextBrush,
-            BorderThickness = new Thickness(2),
+            BorderBrush = Application.Current?.TryFindResource("GlassBorderBrush") as System.Windows.Media.Brush
+                ?? SystemColors.WindowTextBrush,
+            BorderThickness = new Thickness(1),
             Padding = new Thickness(12),
             Margin = new Thickness(0, 0, 0, 14),
+            CornerRadius = new CornerRadius(12),
+            Background = Application.Current?.TryFindResource("GlassStrongBrush") as System.Windows.Media.Brush
+                ?? SystemColors.WindowBrush,
             Child = new TextBlock
             {
                 Text = text,
                 FontSize = 24,
                 FontWeight = FontWeights.Bold,
-                Foreground = SystemColors.WindowTextBrush
+                Foreground = Application.Current?.TryFindResource("PrimaryTextBrush") as System.Windows.Media.Brush
+                    ?? SystemColors.WindowTextBrush
             }
         };
         AutomationProperties.SetName(badge, $"Risk: {text}");

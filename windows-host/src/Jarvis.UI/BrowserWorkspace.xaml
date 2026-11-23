@@ -9,7 +9,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+        <Border Grid.Row="0" Margin="0,0,0,8" Style="{StaticResource GlassCardStyle}" Padding="8">
+        <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                 <Button x:Name="BackButton" Content="Back" Width="54" Height="30"
                         Margin="0,0,4,0" Click="Back_Click" IsEnabled="False" />
@@ -28,9 +29,10 @@
                      Margin="6,0,0,0" ToolTip="Enter an HTTP or HTTPS website address."
                      KeyDown="AddressInput_KeyDown" />
         </DockPanel>
-        <TextBlock x:Name="StatusText" Grid.Row="1" Margin="0,0,0,6"
+        </Border>
+        <TextBlock x:Name="StatusText" Grid.Row="1" Margin="8,0,8,8"
                    Text="Browser pages use a dedicated Jarvis profile. Downloads and site permissions are disabled in this phase."
-                   TextWrapping="Wrap" Foreground="DimGray" />
+                   TextWrapping="Wrap" Foreground="{StaticResource SecondaryTextBrush}" />
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -39,7 +41,7 @@
             <TabControl x:Name="BrowserTabs"
                         SelectionChanged="BrowserTabs_SelectionChanged" />
             <Border Grid.Column="1" Width="340" Margin="8,0,0,0"
-                    Padding="8" BorderBrush="LightGray" BorderThickness="1">
+                    Padding="12" Style="{StaticResource GlassCardStyle}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Browser chat" FontWeight="SemiBold" FontSize="15" />
                     <TextBlock DockPanel.Dock="Top" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"

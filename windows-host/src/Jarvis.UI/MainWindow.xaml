@@ -3,23 +3,66 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:Jarvis.UI"
         Title="Jarvis" Height="720" Width="1080" MinHeight="560" MinWidth="800"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        AllowsTransparency="False" Background="{StaticResource AppBackgroundBrush}"
         Loaded="Window_Loaded">
-    <Grid Margin="18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <DockPanel Grid.Row="0" Margin="0,0,0,12">
-            <Button Content="Run task" Width="110" Height="36" Margin="10,0,0,0"
-                    Click="RunTask_Click" IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBooleanConverter}}" />
-            <Button Content="Cancel" Width="80" Height="36" Margin="10,0,0,0"
-                    Click="CancelTask_Click" IsEnabled="{Binding IsRunning}" />
-            <TextBox x:Name="PromptInput" Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}"
-                     MinHeight="36" VerticalContentAlignment="Center"
-                     ToolTip="Describe a task, or enter 'in browser open Gmail' to open a website." />
-        </DockPanel>
-        <TabControl Grid.Row="1">
+    <Border x:Name="MainChrome" Margin="8" CornerRadius="18"
+            BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1"
+            ClipToBounds="True" Background="{StaticResource AppBackgroundBrush}">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.42" Color="#351A78" />
+        </Border.Effect>
+        <Grid>
+            <Ellipse Width="380" Height="380" HorizontalAlignment="Right" VerticalAlignment="Top"
+                     Margin="0,-220,-150,0" Opacity="0.16" IsHitTestVisible="False">
+                <Ellipse.Fill>
+                    <RadialGradientBrush><GradientStop Color="#C026D3" Offset="0" /><GradientStop Color="#00C026D3" Offset="1" /></RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="320" Height="320" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                     Margin="-180,0,0,-210" Opacity="0.13" IsHitTestVisible="False">
+                <Ellipse.Fill>
+                    <RadialGradientBrush><GradientStop Color="#22D3EE" Offset="0" /><GradientStop Color="#0022D3EE" Offset="1" /></RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Grid Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="44" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="Transparent">
+                    <StackPanel Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Border Width="10" Height="10" CornerRadius="5" Background="{StaticResource AccentBrush}" Margin="0,0,10,0" />
+                        <TextBlock Text="JARVIS" FontSize="13" FontWeight="SemiBold" />
+                        <TextBlock Text="  /  WORKSPACE" Foreground="{StaticResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="&#xE921;" FontFamily="Segoe MDL2 Assets" Width="46" Height="34"
+                                Margin="0,0,2,0" Click="Minimize_Click" />
+                        <Button Content="&#xE922;" FontFamily="Segoe MDL2 Assets" Width="46" Height="34"
+                                Margin="0,0,2,0" Click="Maximize_Click" />
+                        <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Width="46" Height="34"
+                                Margin="0,0,4,0" Click="Close_Click" />
+                    </StackPanel>
+                </Grid>
+                <Border Grid.Row="1" Style="{StaticResource GlassCardStyle}" Padding="10"
+                        Margin="0,4,0,12" CornerRadius="14">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Run task" Width="110" Height="40" Margin="8,0,0,0"
+                                Click="RunTask_Click" IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBooleanConverter}}" />
+                        <Button DockPanel.Dock="Right" Content="Cancel" Width="80" Height="40" Margin="8,0,0,0"
+                                Click="CancelTask_Click" IsEnabled="{Binding IsRunning}" />
+                        <TextBox x:Name="PromptInput" Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}"
+                                 MinHeight="40" VerticalContentAlignment="Center"
+                                 ToolTip="Describe a task, or enter 'in browser open Gmail' to open a website." />
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="2" Background="{StaticResource GlassBrush}"
+                        BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1"
+                        CornerRadius="18" Padding="10"
+                        Effect="{StaticResource SoftShadow}">
+                    <TabControl>
             <TabItem Header="Task">
                 <Grid Margin="12">
                     <Grid.RowDefinitions>
@@ -228,5 +271,8 @@
                 </Grid>
             </TabItem>
         </TabControl>
-    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
 </Window>
