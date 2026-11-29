@@ -42,8 +42,10 @@
                         SelectionChanged="BrowserTabs_SelectionChanged" />
             <Border Grid.Column="1" Width="340" Margin="8,0,0,0"
                     Padding="12" Style="{StaticResource GlassCardStyle}">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
+                <TabControl>
+                    <TabItem Header="Knowledge Space">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="4">
                         <TextBlock Text="Knowledge space" FontWeight="SemiBold" FontSize="15" />
                         <TextBlock Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"
                                    Text="Choose visible links from this page. Jarvis will not visit, store, or send their content yet." />
@@ -70,6 +72,10 @@
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" />
                         <Separator Margin="0,0,0,8" />
                     </StackPanel>
+                    </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="Browser Chat">
+                    <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Text="Browser chat" FontWeight="SemiBold" FontSize="15" />
                     <TextBlock DockPanel.Dock="Top" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"
                                Text="Search the open website or ask to open a visible link. Before planning, review and approve the exact page text and temporary link IDs/labels sent to local Ollama; URLs and form values are excluded. Opening a link requires separate approval. Form filling and booking are unsupported." />
@@ -84,7 +90,9 @@
                     <TextBox x:Name="ChatTranscript" IsReadOnly="True" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                              AcceptsReturn="True" />
-                </DockPanel>
+                    </DockPanel>
+                    </TabItem>
+                </TabControl>
             </Border>
         </Grid>
     </Grid>
