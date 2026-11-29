@@ -43,6 +43,24 @@
             <Border Grid.Column="1" Width="340" Margin="8,0,0,0"
                     Padding="12" Style="{StaticResource GlassCardStyle}">
                 <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Knowledge space" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"
+                                   Text="Choose visible links from this page. Jarvis will not visit, store, or send their content yet." />
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Capture links" Padding="8,4" Click="CaptureKnowledgeLinks_Click" />
+                            <TextBox x:Name="KnowledgeSpaceNameInput" MinHeight="28" Margin="0,0,6,0"
+                                     VerticalContentAlignment="Center" ToolTip="Name this collection" />
+                        </DockPanel>
+                        <ListBox x:Name="KnowledgeLinkList" Height="120" SelectionMode="Multiple" Margin="0,0,0,4">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding Label}" TextWrapping="Wrap" /></DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Content="Create collection from selected links" Padding="8,4" Margin="0,0,0,10"
+                                Click="CreateKnowledgeSpace_Click" />
+                        <Separator Margin="0,0,0,8" />
+                    </StackPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Browser chat" FontWeight="SemiBold" FontSize="15" />
                     <TextBlock DockPanel.Dock="Top" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"
                                Text="Search the open website or ask to open a visible link. Before planning, review and approve the exact page text and temporary link IDs/labels sent to local Ollama; URLs and form values are excluded. Opening a link requires separate approval. Form filling and booking are unsupported." />

@@ -25,6 +25,8 @@ public partial class BrowserWorkspace : UserControl
     private bool _agentTabAttachmentExpected;
     private TabItem? _expectedAgentSelection;
     private WebView2BrowserTab? _agentDestination;
+    private BrowserPageDisclosure? _knowledgeSpaceDisclosure;
+    private readonly List<BrowserKnowledgeSpace> _knowledgeSpaces = [];
 
     /// <summary>Creates the browser workspace.</summary>
     public BrowserWorkspace()
@@ -49,6 +51,57 @@ public partial class BrowserWorkspace : UserControl
     /// <summary>Displays a status message in the browser workspace.</summary>
     public void ShowStatus(string message) =>
         StatusText.Text = string.IsNullOrWhiteSpace(message) ? "Ready." : message;
+
+    private async void CaptureKnowledgeLinks_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetSelectedBrowserTab() is not WebView2BrowserTab tab || tab.State.IsLoading || tab.State.Address is null)
+        {
+            ShowStatus("Open a website and wait for it to finish loading before choosing links.");
+            return;
+        }
+
+        try
+        {
+            var observation = await tab.ObserveAsync(isActive: true);
+            _knowledgeSpaceDisclosure = BrowserPageDisclosure.Create(observation);
+            KnowledgeLinkList.ItemsSource = _knowledgeSpaceDisclosure.Links;
+            ShowStatus($"Choose up to {BrowserKnowledgeSpace.DefaultMaximumPages} visible links for this collection. No page content was sent or stored.");
+        }
+        catch (Exception exception)
+        {
+            _knowledgeSpaceDisclosure = null;
+            KnowledgeLinkList.ItemsSource = null;
+            ShowStatus($"Links could not be captured safely: {exception.Message}");
+        }
+    }
+
+    private void CreateKnowledgeSpace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_knowledgeSpaceDisclosure is null)
+        {
+            ShowStatus("Capture the current page's visible links first.");
+            return;
+        }
+
+        try
+        {
+            var selectedIds = KnowledgeLinkList.SelectedItems.OfType<BrowserDisclosureLink>()
+                .Select(link => link.Id)
+                .ToArray();
+            var knowledgeSpace = BrowserKnowledgeSpace.Create(
+                KnowledgeSpaceNameInput.Text,
+                _knowledgeSpaceDisclosure,
+                selectedIds,
+                new WorkspaceKnowledgeSpaceClock());
+            _knowledgeSpaces.Add(knowledgeSpace);
+            ShowStatus($"Created \"{knowledgeSpace.Name}\" with {knowledgeSpace.Seeds.Count} selected link(s). Content import is the next phase.");
+            KnowledgeLinkList.SelectedItems.Clear();
+        }
+        catch (Exception exception)
+        {
+            ShowStatus($"Collection was not created: {exception.Message}");
+        }
+    }
 
     private async void BrowserWorkspace_Loaded(object sender, RoutedEventArgs e)
     {
@@ -430,6 +483,13 @@ public partial class BrowserWorkspace : UserControl
         _observationVersion++;
         _observationCancellation?.Cancel();
         _observationCancellation = null;
+        _knowledgeSpaceDisclosure = null;
+        KnowledgeLinkList.ItemsSource = null;
+    }
+
+    private sealed class WorkspaceKnowledgeSpaceClock : IKnowledgeSpaceClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
     }
     private async Task<bool> CreateTabAsync(
         Uri? initialAddress,
