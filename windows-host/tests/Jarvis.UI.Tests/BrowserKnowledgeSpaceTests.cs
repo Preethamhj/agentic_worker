@@ -12,7 +12,7 @@ public sealed class BrowserKnowledgeSpaceTests
         var disclosure = Disclosure(Link("Arrays", "https://www.geeksforgeeks.org/array-data-structure/"), Link("Trees", "https://www.geeksforgeeks.org/binary-tree-data-structure/"));
         var clock = new FixedKnowledgeSpaceClock(new DateTimeOffset(2026, 11, 29, 10, 30, 0, TimeSpan.Zero));
 
-        var collection = BrowserKnowledgeSpace.Create("GFG data structures", disclosure, disclosure.Links.Select(link => link.Id), clock);
+        var collection = BrowserKnowledgeSpace.Create("GFG data structures", disclosure, disclosure.Links.Select(link => link.Id).ToArray(), clock);
 
         collection.Name.Should().Be("GFG data structures");
         collection.CreatedAt.Should().Be(clock.UtcNow);
@@ -37,6 +37,21 @@ public sealed class BrowserKnowledgeSpaceTests
         unknown.Should().Throw<ArgumentException>().WithMessage("*not part of the current page disclosure*");
         duplicate.Should().Throw<ArgumentException>().WithMessage("*more than once*");
         overBudget.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void AddDocument_Retains_Filtered_Content_Only_Once_Per_Selected_Seed()
+    {
+        var disclosure = Disclosure(Link("Arrays", "https://example.test/arrays"));
+        var clock = new FixedKnowledgeSpaceClock(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero));
+        var collection = BrowserKnowledgeSpace.Create("DSA", disclosure, [disclosure.Links[0].Id], clock);
+
+        collection.AddDocument(collection.Seeds[0], disclosure with { Title = "Arrays", VisibleText = "Array content" }, clock);
+
+        collection.Documents.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new BrowserKnowledgeSpaceDocument("Arrays", collection.Seeds[0].TargetFingerprint, "Arrays", "Array content", clock.UtcNow));
+        var duplicate = () => collection.AddDocument(collection.Seeds[0], disclosure, clock);
+        duplicate.Should().Throw<InvalidOperationException>();
     }
 
     [Theory]

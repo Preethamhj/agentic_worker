@@ -15,6 +15,14 @@ public sealed record BrowserKnowledgeSpaceSeed(
     Uri Target,
     string TargetFingerprint);
 
+/// <summary>A credential-filtered page captured locally from an explicitly selected seed.</summary>
+public sealed record BrowserKnowledgeSpaceDocument(
+    string SourceLabel,
+    string SourceFingerprint,
+    string Title,
+    string VisibleText,
+    DateTimeOffset CapturedAt);
+
 /// <summary>
 /// A bounded, user-curated browser knowledge-space collection. It records only the
 /// seed links approved for future ingestion; it does not fetch, crawl, disclose, or
@@ -42,6 +50,7 @@ public sealed class BrowserKnowledgeSpace
         MaxPages = maximumPages;
         MaxLinkDepth = maximumLinkDepth;
         Seeds = seeds;
+        _documents = [];
     }
 
     /// <summary>Gets the local collection identifier.</summary>
@@ -61,6 +70,33 @@ public sealed class BrowserKnowledgeSpace
 
     /// <summary>Gets the exact visible links selected by the user.</summary>
     public IReadOnlyList<BrowserKnowledgeSpaceSeed> Seeds { get; }
+
+    private readonly List<BrowserKnowledgeSpaceDocument> _documents;
+
+    /// <summary>Gets the local, filtered documents captured for this collection.</summary>
+    public IReadOnlyList<BrowserKnowledgeSpaceDocument> Documents => _documents.AsReadOnly();
+
+    /// <summary>Adds one filtered document after the browser has navigated to the exact selected seed.</summary>
+    public void AddDocument(
+        BrowserKnowledgeSpaceSeed seed,
+        BrowserPageDisclosure disclosure,
+        IKnowledgeSpaceClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        ArgumentNullException.ThrowIfNull(disclosure);
+        ArgumentNullException.ThrowIfNull(clock);
+        if (!Seeds.Contains(seed))
+            throw new ArgumentException("The document source is not a seed in this knowledge space.", nameof(seed));
+        if (_documents.Any(document => document.SourceFingerprint == seed.TargetFingerprint))
+            throw new InvalidOperationException("This selected page was already imported into the knowledge space.");
+
+        _documents.Add(new BrowserKnowledgeSpaceDocument(
+            seed.Label,
+            seed.TargetFingerprint,
+            disclosure.Title,
+            disclosure.VisibleText,
+            clock.UtcNow));
+    }
 
     /// <summary>Creates a collection from unique, explicit temporary link identifiers.</summary>
     public static BrowserKnowledgeSpace Create(

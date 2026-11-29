@@ -27,6 +27,7 @@ public partial class BrowserWorkspace : UserControl
     private WebView2BrowserTab? _agentDestination;
     private BrowserPageDisclosure? _knowledgeSpaceDisclosure;
     private readonly List<BrowserKnowledgeSpace> _knowledgeSpaces = [];
+    private BrowserKnowledgeSpace? _activeKnowledgeSpace;
 
     /// <summary>Creates the browser workspace.</summary>
     public BrowserWorkspace()
@@ -94,13 +95,87 @@ public partial class BrowserWorkspace : UserControl
                 selectedIds,
                 new WorkspaceKnowledgeSpaceClock());
             _knowledgeSpaces.Add(knowledgeSpace);
-            ShowStatus($"Created \"{knowledgeSpace.Name}\" with {knowledgeSpace.Seeds.Count} selected link(s). Content import is the next phase.");
+            _activeKnowledgeSpace = knowledgeSpace;
+            ShowStatus($"Created \"{knowledgeSpace.Name}\" with {knowledgeSpace.Seeds.Count} selected link(s). Review and confirm before importing content.");
             KnowledgeLinkList.SelectedItems.Clear();
         }
         catch (Exception exception)
         {
             ShowStatus($"Collection was not created: {exception.Message}");
         }
+    }
+
+    private async void ImportKnowledgeSpace_Click(object sender, RoutedEventArgs e)
+    {
+        var knowledgeSpace = _activeKnowledgeSpace;
+        if (knowledgeSpace is null)
+        {
+            ShowStatus("Create a collection before importing content.");
+            return;
+        }
+
+        var owner = Window.GetWindow(this);
+        var confirmation = "Jarvis will open only the selected links in new browser tabs and save filtered visible text locally in this session. "
+            + "No page content will be sent to Ollama. Continue?";
+        var decision = owner is null
+            ? MessageBox.Show(confirmation, "Confirm collection import", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+            : MessageBox.Show(owner, confirmation, "Confirm collection import", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (decision != MessageBoxResult.Yes)
+        {
+            ShowStatus("Collection import was cancelled. No pages were opened or stored.");
+            return;
+        }
+
+        var imported = 0;
+        var skipped = 0;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        foreach (var seed in knowledgeSpace.Seeds)
+        {
+            if (knowledgeSpace.Documents.Any(document => document.SourceFingerprint == seed.TargetFingerprint))
+                continue;
+            WebView2BrowserTab? targetTab = null;
+            ShowStatus($"Importing {imported + skipped + 1} of {knowledgeSpace.Seeds.Count}: {seed.Label}");
+            if (!await CreateTabAsync(seed.Target, cancellationToken: cancellation.Token, onCreated: tab => targetTab = tab)
+                || targetTab is null)
+            {
+                skipped++;
+                continue;
+            }
+
+            try
+            {
+                await WaitForImportPageAsync(targetTab, seed.Target, cancellation.Token);
+                var observation = await targetTab.ObserveAsync(isActive: true, cancellationToken: cancellation.Token);
+                var disclosure = BrowserPageDisclosure.Create(observation);
+                knowledgeSpace.AddDocument(seed, disclosure, new WorkspaceKnowledgeSpaceClock());
+                imported++;
+            }
+            catch (Exception)
+            {
+                skipped++;
+            }
+        }
+
+        ShowStatus($"Import complete for \"{knowledgeSpace.Name}\": {imported} page(s) captured locally, {skipped} skipped. No content was sent to Ollama.");
+    }
+
+    private static async Task WaitForImportPageAsync(
+        WebView2BrowserTab tab,
+        Uri expectedAddress,
+        CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(25);
+        while (tab.State.IsLoading || tab.State.Address is null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (DateTimeOffset.UtcNow >= deadline)
+                throw new TimeoutException("The selected page did not finish loading in time.");
+            await Task.Delay(200, cancellationToken);
+        }
+
+        if (!Uri.Compare(tab.State.Address, expectedAddress, UriComponents.AbsoluteUri,
+                UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase).Equals(0))
+            throw new InvalidOperationException("The selected page redirected, so it was not imported.");
     }
 
     private async void BrowserWorkspace_Loaded(object sender, RoutedEventArgs e)
