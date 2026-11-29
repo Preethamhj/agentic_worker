@@ -61,6 +61,13 @@
                                 Click="CreateKnowledgeSpace_Click" />
                         <Button Content="Import selected collection content" Padding="8,4" Margin="0,0,0,10"
                                 Click="ImportKnowledgeSpace_Click" />
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Ask" Padding="10,4" Click="AskKnowledgeSpace_Click" />
+                            <TextBox x:Name="KnowledgeQuestionInput" MinHeight="28" Margin="0,0,6,0"
+                                     VerticalContentAlignment="Center" ToolTip="Ask your imported collection" />
+                        </DockPanel>
+                        <TextBox x:Name="KnowledgeAnswerOutput" Height="120" IsReadOnly="True" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" />
                         <Separator Margin="0,0,0,8" />
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Browser chat" FontWeight="SemiBold" FontSize="15" />

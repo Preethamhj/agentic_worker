@@ -23,6 +23,9 @@ public sealed record BrowserKnowledgeSpaceDocument(
     string VisibleText,
     DateTimeOffset CapturedAt);
 
+/// <summary>A local retrieval result with a source label suitable for a user-visible citation.</summary>
+public sealed record BrowserKnowledgeSpaceSearchResult(string SourceLabel, string Excerpt, int Score);
+
 /// <summary>
 /// A bounded, user-curated browser knowledge-space collection. It records only the
 /// seed links approved for future ingestion; it does not fetch, crawl, disclose, or
@@ -96,6 +99,36 @@ public sealed class BrowserKnowledgeSpace
             disclosure.Title,
             disclosure.VisibleText,
             clock.UtcNow));
+    }
+
+    /// <summary>Finds locally captured excerpts without sending collection content to a model.</summary>
+    public IReadOnlyList<BrowserKnowledgeSpaceSearchResult> Search(string question, int maximumResults = 4)
+    {
+        if (string.IsNullOrWhiteSpace(question))
+            throw new ArgumentException("A question is required.", nameof(question));
+        if (maximumResults is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(nameof(maximumResults));
+        var terms = Regex.Matches(question.ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
+            .Select(match => match.Value).Distinct(StringComparer.Ordinal).ToArray();
+        if (terms.Length == 0)
+            return [];
+
+        return _documents.Select(document =>
+            new { Document = document, Score = terms.Sum(term => Regex.Matches(document.VisibleText, Regex.Escape(term), RegexOptions.IgnoreCase).Count) })
+            .Where(item => item.Score > 0)
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Document.SourceLabel, StringComparer.Ordinal)
+            .Take(maximumResults)
+            .Select(item => new BrowserKnowledgeSpaceSearchResult(item.Document.SourceLabel, Excerpt(item.Document.VisibleText, terms), item.Score))
+            .ToArray();
+    }
+
+    private static string Excerpt(string text, IReadOnlyList<string> terms)
+    {
+        var match = terms.Select(term => text.IndexOf(term, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(index => index >= 0);
+        var start = Math.Max(0, match - 180);
+        var length = Math.Min(700, text.Length - start);
+        return text.Substring(start, length).Trim();
     }
 
     /// <summary>Creates a collection from unique, explicit temporary link identifiers.</summary>

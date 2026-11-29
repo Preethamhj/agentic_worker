@@ -54,6 +54,21 @@ public sealed class BrowserKnowledgeSpaceTests
         duplicate.Should().Throw<InvalidOperationException>();
     }
 
+    [Fact]
+    public void Search_Returns_Local_Excerpt_With_Its_Source_Label()
+    {
+        var disclosure = Disclosure(Link("Arrays", "https://example.test/arrays"));
+        var clock = new FixedKnowledgeSpaceClock(DateTimeOffset.UtcNow);
+        var collection = BrowserKnowledgeSpace.Create("DSA", disclosure, [disclosure.Links[0].Id], clock);
+        collection.AddDocument(collection.Seeds[0], disclosure with { VisibleText = "An array stores items in contiguous memory." }, clock);
+
+        var results = collection.Search("How does array memory work?");
+
+        results.Should().ContainSingle();
+        results[0].SourceLabel.Should().Be("Arrays");
+        results[0].Excerpt.Should().Contain("contiguous memory");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

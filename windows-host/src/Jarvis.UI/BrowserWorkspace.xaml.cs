@@ -159,6 +159,26 @@ public partial class BrowserWorkspace : UserControl
         ShowStatus($"Import complete for \"{knowledgeSpace.Name}\": {imported} page(s) captured locally, {skipped} skipped. No content was sent to Ollama.");
     }
 
+    private void AskKnowledgeSpace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeKnowledgeSpace is null)
+        {
+            KnowledgeAnswerOutput.Text = "Create and import a collection first.";
+            return;
+        }
+        try
+        {
+            var results = _activeKnowledgeSpace.Search(KnowledgeQuestionInput.Text);
+            KnowledgeAnswerOutput.Text = results.Count == 0
+                ? "I could not find supporting content in the imported pages."
+                : string.Join("\n\n", results.Select(result => $"Source: {result.SourceLabel}\n{result.Excerpt}"));
+        }
+        catch (Exception exception)
+        {
+            KnowledgeAnswerOutput.Text = $"Question could not be searched: {exception.Message}";
+        }
+    }
+
     private static async Task WaitForImportPageAsync(
         WebView2BrowserTab tab,
         Uri expectedAddress,
