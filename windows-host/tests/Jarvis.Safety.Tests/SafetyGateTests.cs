@@ -54,6 +54,34 @@ public class SafetyGateTests
     }
 
     [Fact]
+    public async Task Mutating_Tool_Misconfigured_As_Low_Still_Requires_Approval()
+    {
+        var source = _toolPolicy.Tools["fs.create_file"];
+        var lowRiskTool = new ToolDefinition
+        {
+            ToolId = source.ToolId,
+            Version = source.Version,
+            Risk = "low",
+            Enabled = source.Enabled,
+            Description = source.Description,
+            ArgsSchema = source.ArgsSchema
+        };
+        var gate = new SafetyGate(new ToolPolicy([lowRiskTool], Array.Empty<string>()),
+            _authService, _approvalProvider);
+        _approvalProvider.NextApprovalResult = new ApprovalDecision(false, "user", "Denied");
+        var args = new JsonObject { ["path"] = @"C:\allowed\file.txt", ["content"] = "test" };
+
+        var evaluation = await gate.EvaluateStepAsync("task-low", "step-low", "fs.create_file",
+            new Dictionary<string, object?> { ["path"] = @"C:\allowed\file.txt", ["content"] = "test" });
+        var result = await gate.EvaluateAndAuthorizeAsync("task-low", "step-low", "fs.create_file", args, "low");
+
+        evaluation.Risk.Should().Be("medium");
+        result.Approved.Should().BeFalse();
+        _approvalProvider.CallCount.Should().Be(1);
+        _approvalProvider.LastRequest!.Risk.Should().Be("medium");
+    }
+
+    [Fact]
     public async Task EvaluateStep_Rejects_NonString_Json_Path()
     {
         var args = JsonSerializer.Deserialize<Dictionary<string, object?>>("""{"path":123,"content":"test"}""")!;
@@ -109,6 +137,8 @@ public class SafetyGateTests
     [InlineData("high", "low", "high")]
     [InlineData("medium", "high", "high")]
     [InlineData("high", "high", "high")]
+    [InlineData("invalid", "low", "high")]
+    [InlineData("low", "invalid", "high")]
     public void MaxRisk_Calculates_Authoritative_Maximum(string advisory, string policy, string expectedFinal)
     {
         SafetyGate.MaxRisk(advisory, policy).Should().Be(expectedFinal);
@@ -157,6 +187,78 @@ public class SafetyGateTests
         decisions[0].Approved.Should().BeTrue();
         decisions[0].Approver.Should().Be("auto-low");
         _auditStore.GetPolicyValidations("task-100").Should().ContainSingle(record => record.IsValid);
+    }
+
+    [Fact]
+    public async Task Browser_Open_Link_Requires_Approval_And_Signs_Only_Target_Fingerprint()
+    {
+        const string targetHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var args = new JsonObject
+        {
+            ["link_id"] = "l123456789abc",
+            ["observation_id"] = "11111111-1111-1111-1111-111111111111",
+            ["tab_id"] = "22222222222222222222222222222222",
+            ["target_hash"] = targetHash,
+            ["target_host"] = "example.com",
+            ["mode"] = "new_tab"
+        };
+
+        var result = await _safetyGate.EvaluateAndAuthorizeAsync(
+            "task-browser-link", "step-browser-link", "browser.open_link", args, "medium");
+
+        result.Approved.Should().BeTrue();
+        _approvalProvider.CallCount.Should().Be(1);
+        _approvalProvider.LastRequest!.ToolId.Should().Be("browser.open_link");
+        _approvalProvider.LastRequest.CanonicalArgs["target_hash"].Should().Be(targetHash);
+        _approvalProvider.LastRequest.CanonicalArgs["mode"].Should().Be("new_tab");
+        result.Record!.CanonicalArgs["target_hash"].Should().Be(targetHash);
+        result.Record.CanonicalArgs["mode"].Should().Be("new_tab");
+        result.Record.Expected["mode"].Should().Be("new_tab");
+        result.Record.CanonicalArgs.Should().NotContainKey("url");
+        result.Record.AllowedEffects.Should().Contain("browser:open-link:l123456789abc");
+        var tamperedArgs = new Dictionary<string, object?>(result.Record.CanonicalArgs) { ["mode"] = "same_tab" };
+        Action consume = () => _authService.Consume(result.Record with { CanonicalArgs = tamperedArgs }, result.Record.StepId);
+        consume.Should().Throw<AuthorizationSecurityException>().WithMessage("*HMAC*");
+        _authService.Consume(result.Record, result.Record.StepId).Record.CanonicalArgs["mode"].Should().Be("new_tab");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("same_tab")]
+    [InlineData("NEW_TAB")]
+    public async Task Browser_Open_Link_Rejects_Missing_Or_Wrong_Mode_Before_Approval(string? mode)
+    {
+        var args = new JsonObject
+        {
+            ["link_id"] = "l123456789abc",
+            ["observation_id"] = "11111111-1111-1111-1111-111111111111",
+            ["tab_id"] = "22222222222222222222222222222222",
+            ["target_hash"] = new string('a', 64),
+            ["target_host"] = "example.com"
+        };
+        if (mode is not null)
+            args["mode"] = mode;
+
+        var result = await _safetyGate.EvaluateAndAuthorizeAsync(
+            "task-browser-mode", "step-browser-mode", "browser.open_link", args, "medium");
+
+        result.Approved.Should().BeFalse();
+        _approvalProvider.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Browser_Open_Link_Rejects_Missing_Signed_Target_Before_Approval()
+    {
+        var result = await _safetyGate.EvaluateAndAuthorizeAsync(
+            "task-browser-link-invalid",
+            "step-browser-link-invalid",
+            "browser.open_link",
+            new JsonObject { ["link_id"] = "l123456789abc" },
+            "medium");
+
+        result.Approved.Should().BeFalse();
+        result.Record.Should().BeNull();
+        _approvalProvider.CallCount.Should().Be(0);
     }
 
     [Fact]

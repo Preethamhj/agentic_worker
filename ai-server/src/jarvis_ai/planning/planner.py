@@ -93,11 +93,19 @@ class Planner:
                 tool_id, validated_args
             )
 
+            step_id = generate_step_id(idx)
+            dependency_orders = task.get("depends_on", [])
+            depends_on = [
+                steps[dependency_order - 1].step_id
+                for dependency_order in dependency_orders
+                if isinstance(dependency_order, int)
+                and 1 <= dependency_order < idx
+            ]
             step = PlanStepModel(
-                step_id=generate_step_id(idx),
+                step_id=step_id,
                 order=idx,
                 description=task.get("description", f"Step {idx}: {tool_id}"),
-                depends_on=[],
+                depends_on=depends_on,
                 tool_call=ToolCallModel(tool_id=tool_id, args=validated_args),
                 verification_plan=verification_plan,
                 advisory_risk=intent.risk.level,

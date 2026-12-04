@@ -98,36 +98,25 @@ public sealed class SafetyGate : ISafetyGate
         }
 
         var policyRisk = validation.PolicyRisk ?? _toolPolicy.GetPolicyRisk(toolId) ?? "medium";
-        await RecordPolicyValidationAsync(taskId, stepId, toolId, policyRisk, policyRisk, policyRisk, true, null, cancellationToken).ConfigureAwait(false);
+        var finalRisk = ApplyMinimumRisk(toolId, policyRisk);
+        await RecordPolicyValidationAsync(taskId, stepId, toolId, policyRisk, policyRisk, finalRisk, true, null, cancellationToken).ConfigureAwait(false);
         var canonicalArgs = jsonArgs.ToDictionary(
             item => item.Key,
             item => item.Value is JsonValue value && value.TryGetValue<string>(out var text) ? (object?)text : item.Value?.ToString(),
             StringComparer.Ordinal);
-        return new SafetyEvaluation(true, policyRisk, CanonicalArgs: canonicalArgs);
+        return new SafetyEvaluation(true, finalRisk, CanonicalArgs: canonicalArgs);
     }
 
     /// <summary>
     /// Computes authoritative final risk: max(advisory risk, policy risk).
     /// </summary>
     public static string MaxRisk(string advisoryRisk, string policyRisk)
-    {
-        var adv = ParseRiskLevel(advisoryRisk);
-        var pol = ParseRiskLevel(policyRisk);
-        var max = Math.Max(adv, pol);
-        return max switch
-        {
-            3 => "high",
-            2 => "medium",
-            _ => "low"
-        };
-    }
+        => RiskLevel.Max(advisoryRisk, policyRisk);
 
-    private static int ParseRiskLevel(string? risk) => (risk?.ToLowerInvariant()) switch
-    {
-        "high" => 3,
-        "medium" => 2,
-        _ => 1
-    };
+    private static string ApplyMinimumRisk(string toolId, string risk) =>
+        string.Equals(toolId, "fs.search_files", StringComparison.OrdinalIgnoreCase)
+            ? risk
+            : MaxRisk(risk, "medium");
 
     public async Task<SafetyGateResult> EvaluateAndAuthorizeAsync(
         string taskId,
@@ -146,7 +135,7 @@ public sealed class SafetyGate : ISafetyGate
         }
 
         var policyRisk = validation.PolicyRisk ?? _toolPolicy.GetPolicyRisk(toolId) ?? "medium";
-        var finalRisk = MaxRisk(advisoryRisk, policyRisk);
+        var finalRisk = ApplyMinimumRisk(toolId, MaxRisk(advisoryRisk, policyRisk));
         await RecordPolicyValidationAsync(taskId, stepId, toolId, advisoryRisk, policyRisk, finalRisk, true, null, cancellationToken).ConfigureAwait(false);
 
         // 2. Extract arguments to dictionary
@@ -179,13 +168,13 @@ public sealed class SafetyGate : ISafetyGate
         else
         {
             var approvalRequest = new ApprovalRequest(
-                taskId,
-                stepId,
-                toolId,
-                argsDict,
-                advisoryRisk,
-                policyRisk,
-                finalRisk
+                TaskId: taskId,
+                StepId: stepId,
+                ToolId: toolId,
+                CanonicalArgs: argsDict,
+                Risk: finalRisk,
+                AdvisoryRisk: advisoryRisk,
+                PolicyRisk: policyRisk
             );
 
             decision = _approvalHandler is null

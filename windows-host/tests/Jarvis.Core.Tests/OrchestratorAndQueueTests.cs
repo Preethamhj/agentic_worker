@@ -8,6 +8,87 @@ namespace Jarvis.Core.Tests;
 
 public class OrchestratorAndQueueTests
 {
+    [Fact]
+    public async Task Advisory_High_Risk_Is_Not_Downgraded_For_Approval_Or_Authorization()
+    {
+        var verifier = new SequenceVerifier("VERIFIED");
+        var approval = new RecordingApprovalHandler(verifier, denySecond: false);
+        var executor = new FakeStepExecutor();
+        var orchestrator = CreateTestOrchestrator(verifier, approvalHandler: approval,
+            stepExecutor: executor, planner: new FakePlanner(advisoryRisk: "high"));
+
+        var result = await orchestrator.RunTaskAsync("test request");
+
+        result.FinalState.Should().Be(TaskState.Completed);
+        approval.Requests.Single().Risk.Should().Be("high");
+        executor.LastAuthorizationRisk.Should().Be("high");
+    }
+
+    [Fact]
+    public async Task Multiple_Steps_Require_Separate_Approval_After_Previous_Verification()
+    {
+        var verifier = new SequenceVerifier("VERIFIED", "VERIFIED");
+        var executor = new FakeStepExecutor();
+        var approval = new RecordingApprovalHandler(verifier, denySecond: false);
+        var orchestrator = CreateTestOrchestrator(verifier, approvalHandler: approval,
+            stepExecutor: executor, planner: new FakePlanner(stepCount: 2));
+
+        var result = await orchestrator.RunTaskAsync("test request");
+
+        result.FinalState.Should().Be(TaskState.Completed);
+        approval.VerificationsAtApproval.Should().Equal(0, 1);
+        executor.ExecuteCallCount.Should().Be(2);
+        result.VerificationResults.Select(item => item.Status).Should().Equal("VERIFIED", "VERIFIED");
+    }
+
+    [Theory]
+    [InlineData("FAILED")]
+    [InlineData("ESCALATE")]
+    public async Task Unverified_First_Step_Prevents_Subsequent_Approval_And_Execution(string status)
+    {
+        var verifier = new SequenceVerifier(status);
+        var executor = new FakeStepExecutor();
+        var approval = new RecordingApprovalHandler(verifier, denySecond: false);
+        var orchestrator = CreateTestOrchestrator(verifier, approvalHandler: approval,
+            stepExecutor: executor, planner: new FakePlanner(stepCount: 2));
+
+        var result = await orchestrator.RunTaskAsync("test request");
+
+        result.FinalState.Should().Be(TaskState.Failed);
+        approval.VerificationsAtApproval.Should().Equal(0);
+        executor.ExecuteCallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Denied_Second_Step_Is_Not_Executed()
+    {
+        var verifier = new SequenceVerifier("VERIFIED");
+        var executor = new FakeStepExecutor();
+        var approval = new RecordingApprovalHandler(verifier, denySecond: true);
+        var orchestrator = CreateTestOrchestrator(verifier, approvalHandler: approval,
+            stepExecutor: executor, planner: new FakePlanner(stepCount: 2));
+
+        var result = await orchestrator.RunTaskAsync("test request");
+
+        result.FinalState.Should().Be(TaskState.Cancelled);
+        approval.VerificationsAtApproval.Should().Equal(0, 1);
+        executor.ExecuteCallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Invalid_Step_Dependency_Is_Rejected_Before_Any_Execution()
+    {
+        var executor = new FakeStepExecutor();
+        var orchestrator = CreateTestOrchestrator(new SequenceVerifier("VERIFIED"),
+            stepExecutor: executor, planner: new FakePlanner(stepCount: 2, invalidDependency: true));
+
+        var result = await orchestrator.RunTaskAsync("test request");
+
+        result.FinalState.Should().Be(TaskState.Failed);
+        result.StatusMessage.Should().Contain("dependency");
+        executor.ExecuteCallCount.Should().Be(0);
+    }
+
     [Theory]
     [InlineData("clarify", false)]
     [InlineData("error", false)]
@@ -312,11 +393,18 @@ public class OrchestratorAndQueueTests
     {
         private readonly string _status;
         private readonly bool _hasSteps;
+        private readonly int _stepCount;
+        private readonly bool _invalidDependency;
+        private readonly string _advisoryRisk;
 
-        public FakePlanner(string status = "ok", bool hasSteps = true)
+        public FakePlanner(string status = "ok", bool hasSteps = true, int stepCount = 1,
+            bool invalidDependency = false, string advisoryRisk = "medium")
         {
             _status = status;
             _hasSteps = hasSteps;
+            _stepCount = stepCount;
+            _invalidDependency = invalidDependency;
+            _advisoryRisk = advisoryRisk;
         }
 
         public Task<PlanResponseDto> CreatePlanAsync(string prompt, string? traceId = null, CancellationToken cancellationToken = default)
@@ -345,14 +433,34 @@ public class OrchestratorAndQueueTests
                         DependsOn: new List<string>(),
                         ToolCall: new ToolCallDto(1, "fs.create_file", new Dictionary<string, object?> { ["path"] = @"C:\allowed\test.txt", ["content"] = "hello" }),
                         VerificationPlan: new VerificationPlanDto(1, new List<CheckDto>(), new List<string>()),
-                        AdvisoryRisk: "medium"
+                        AdvisoryRisk: _advisoryRisk
                     )
                 },
                 Message: _status == "ok" ? "Plan generated successfully." : "Planner needs attention."
             );
             if (!_hasSteps)
                 plan.Steps.Clear();
+            else if (_stepCount > 1)
+                plan.Steps.Add(plan.Steps[0] with
+                {
+                    StepId = "step-2",
+                    Order = 2,
+                    DependsOn = [_invalidDependency ? "missing" : "step-1"]
+                });
             return Task.FromResult(plan);
+        }
+    }
+
+    private sealed class RecordingApprovalHandler(SequenceVerifier verifier, bool denySecond) : IApprovalHandler
+    {
+        public List<int> VerificationsAtApproval { get; } = [];
+        public List<ApprovalRequest> Requests { get; } = [];
+
+        public Task<ApprovalDecision> RequestApprovalAsync(ApprovalRequest request, CancellationToken cancellationToken = default)
+        {
+            VerificationsAtApproval.Add(verifier.VerifyCallCount);
+            Requests.Add(request);
+            return Task.FromResult(new ApprovalDecision(!(denySecond && VerificationsAtApproval.Count == 2), "user"));
         }
     }
 
@@ -399,6 +507,7 @@ public class OrchestratorAndQueueTests
         private readonly ManualClock? _clock;
         private readonly bool _receiptReportsSuccess;
         public int ExecuteCallCount { get; private set; }
+        public string? LastAuthorizationRisk { get; private set; }
 
         public FakeStepExecutor(bool shouldTimeout = false, ManualClock? clock = null, bool receiptReportsSuccess = true)
         {
@@ -438,6 +547,7 @@ public class OrchestratorAndQueueTests
             CancellationToken cancellationToken = default)
         {
             ExecuteCallCount++;
+            LastAuthorizationRisk = authorization.Risk;
             if (_shouldTimeout)
             {
                 throw new TimeoutException("Step timed out after 50ms");

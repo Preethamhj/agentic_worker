@@ -31,8 +31,8 @@ public sealed class TaskViewModel
         SearchResults = VerifiedSearchResults.From(result.VerificationResults);
         FinalMessage = result.FinalState == TaskState.Completed
             && result.VerificationResults.Count > 0
-            && result.VerificationResults.All(verification =>
-                string.Equals(verification.Status, "VERIFIED", StringComparison.OrdinalIgnoreCase))
+            && result.VerificationResults.GroupBy(verification => verification.StepId, StringComparer.Ordinal)
+                .All(attempts => string.Equals(attempts.Last().Status, "VERIFIED", StringComparison.OrdinalIgnoreCase))
                 ? "verified"
                 : "not verified";
     }
@@ -61,7 +61,7 @@ public sealed class TaskViewModel
     /// <summary>Search results from independently verified evidence, grouped by step.</summary>
     public IReadOnlyList<VerifiedSearchResult> SearchResults { get; }
 
-    /// <summary>Reports success only when the orchestrator and every verifier result are VERIFIED.</summary>
+    /// <summary>Reports success only when the orchestrator and each step's latest verdict are VERIFIED.</summary>
     public string FinalMessage { get; }
 
     private static string NormalizeStageStatus(VerificationStageResultDto stage) =>

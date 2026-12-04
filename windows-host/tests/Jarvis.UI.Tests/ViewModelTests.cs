@@ -28,6 +28,34 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public void TaskViewModel_Uses_Final_Verification_Per_Step_After_Retry()
+    {
+        var result = new TaskOrchestratorResult(
+            "task-1", TaskState.Completed, [],
+            [
+                CreateVerification("ESCALATE", "first attempt") with { StepId = "step-1" },
+                CreateVerification("VERIFIED", "retry") with { StepId = "step-1" },
+                CreateVerification("VERIFIED", "next step") with { StepId = "step-2" }
+            ], "Complete");
+
+        new TaskViewModel(result).FinalMessage.Should().Be("verified");
+    }
+
+    [Fact]
+    public void TaskViewModel_Does_Not_Report_Verified_If_Any_Step_Final_Result_Failed()
+    {
+        var result = new TaskOrchestratorResult(
+            "task-1", TaskState.Completed, [],
+            [
+                CreateVerification("VERIFIED", "first step") with { StepId = "step-1" },
+                CreateVerification("VERIFIED", "first attempt") with { StepId = "step-2" },
+                CreateVerification("FAILED", "last attempt") with { StepId = "step-2" }
+            ], "Complete");
+
+        new TaskViewModel(result).FinalMessage.Should().Be("not verified");
+    }
+
+    [Fact]
     public void ApprovalViewModel_Preserves_Canonical_Arguments_And_Displays_Risk_And_Image_Path()
     {
         IReadOnlyDictionary<string, object?> args = new Dictionary<string, object?>
@@ -44,6 +72,31 @@ public sealed class ViewModelTests
         viewModel.ToolId.Should().Be("app.launch");
         viewModel.RiskBadge.Should().Be("MEDIUM");
         viewModel.ResolvedImagePath.Should().Be(@"C:\Windows\System32\notepad.exe");
+    }
+
+    [Theory]
+    [InlineData("fs.create_file", "file", "content")]
+    [InlineData("task.schedule_reminder", "reminder", "scheduler")]
+    [InlineData("browser.open_link", "new tab", "browser")]
+    public void ApprovalViewModel_Explains_Effect_And_Independent_Verification(
+        string toolId, string effect, string verification)
+    {
+        var viewModel = new ApprovalViewModel(
+            new ApprovalRequest("task-1", "step-1", toolId, new Dictionary<string, object?>(), "medium"));
+
+        viewModel.Explanation.Effect.Should().ContainEquivalentOf(effect);
+        viewModel.Explanation.Verification.Should().ContainEquivalentOf(verification);
+        viewModel.Explanation.Purpose.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void ApprovalViewModel_Does_Not_Invent_An_Explanation_For_Unknown_Operations()
+    {
+        var viewModel = new ApprovalViewModel(
+            new ApprovalRequest("task-1", "step-1", "unknown.tool", new Dictionary<string, object?>(), "high"));
+
+        viewModel.Explanation.Effect.Should().ContainEquivalentOf("unknown");
+        viewModel.Explanation.Verification.Should().ContainEquivalentOf("unknown");
     }
 
     [Fact]

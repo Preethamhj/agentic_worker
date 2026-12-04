@@ -88,6 +88,26 @@ public class StateMachineTests
     }
 
     [Theory]
+    [InlineData("FAILED")]
+    [InlineData("ESCALATE")]
+    [InlineData(null)]
+    public void Next_Step_Requires_Verified_Previous_Step(string? status)
+    {
+        var sm = CreateAtState(TaskState.Verifying);
+        Action act = () => sm.Transition(TaskState.Validated, verificationStatus: status);
+        act.Should().Throw<IllegalStateTransitionException>();
+        sm.CurrentState.Should().Be(TaskState.Verifying);
+    }
+
+    [Fact]
+    public void Verified_Step_Can_Proceed_To_Next_Validated_Step()
+    {
+        var sm = CreateAtState(TaskState.Verifying);
+        sm.Transition(TaskState.Validated, verificationStatus: "VERIFIED");
+        sm.CurrentState.Should().Be(TaskState.Validated);
+    }
+
+    [Theory]
     [InlineData(TaskState.Created)]
     [InlineData(TaskState.ContextResolved)]
     [InlineData(TaskState.Parsed)]

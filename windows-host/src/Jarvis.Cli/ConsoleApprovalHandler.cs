@@ -63,6 +63,11 @@ public sealed class ConsoleApprovalHandler : IApprovalHandler
         Console.WriteLine($"Step ID:     {request.StepId}");
         Console.WriteLine($"Tool ID:     {request.ToolId}");
         Console.WriteLine($"Risk Level:  {request.Risk.ToUpperInvariant()}");
+        var explanation = ApprovalExplanation.ForTool(request.ToolId);
+        Console.WriteLine($"Why:         {explanation.Purpose}");
+        Console.WriteLine($"Effect:      {explanation.Effect}");
+        Console.WriteLine($"Verification: {explanation.Verification}");
+        Console.WriteLine("To change the request, deny this step and submit a revised request.");
         Console.WriteLine("Canonical Arguments:");
         foreach (var kv in request.CanonicalArgs)
         {

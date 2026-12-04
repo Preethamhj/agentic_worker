@@ -111,6 +111,99 @@
       }
     },
     {
+      "tool_id": "browser.open_link",
+      "version": "1.0",
+      "risk": "medium",
+      "enabled": true,
+      "description": "Open one visible HTTP or HTTPS link selected from the approved current-page snapshot in a new tab",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "link_id": { "type": "string", "pattern": "^l[0-9a-f]{12}$" },
+          "observation_id": { "type": "string", "pattern": "^[0-9a-fA-F-]{36}$" },
+          "tab_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+          "target_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "target_host": { "type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[^\\s\\u0000-\\u001F\\u007F]+$" },
+          "mode": { "type": "string", "const": "new_tab" }
+        },
+        "required": ["link_id", "observation_id", "tab_id", "target_hash", "target_host", "mode"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": []
+      }
+    },
+    {
+      "tool_id": "browser.search",
+      "version": "1.0",
+      "risk": "medium",
+      "enabled": true,
+      "description": "Type a search query into the selected browser page's search field and submit it (Jarvis browser chat only)",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[^\\u0000-\\u001F\\u007F]*$"
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": []
+      }
+    },
+    {
+      "tool_id": "flutter.install_sdk",
+      "version": "1.0",
+      "risk": "high",
+      "enabled": true,
+      "description": "Download and install the pinned official Flutter stable SDK for the current user",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string", "const": "3.50.1" },
+          "archive_url": {
+            "type": "string",
+            "const": "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.1-stable.zip"
+          },
+          "sha256": {
+            "type": "string",
+            "const": "33c1e3d4dd08f1136ddb9c7976cfd2b0ab20296f1565b78ba176a4cbb4e140eb"
+          },
+          "install_path": { "type": "string", "const": "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter" }
+        },
+        "required": ["version", "archive_url", "sha256", "install_path"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": [
+          { "type": "dir_exists", "params": { "path_arg": "install_path" } }
+        ]
+      }
+    },
+    {
+      "tool_id": "flutter.add_user_path",
+      "version": "1.0",
+      "risk": "high",
+      "enabled": true,
+      "description": "Add the installed Flutter SDK bin directory to the current user's PATH",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "const": "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter\\bin" }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": []
+      }
+    },
+    {
       "tool_id": "shell.run_powershell",
       "version": "1.0",
       "risk": "high",

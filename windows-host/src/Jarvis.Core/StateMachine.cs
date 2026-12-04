@@ -79,7 +79,7 @@ public sealed class StateMachine
 
     /// <summary>
     /// Executes a state transition to a target state with an optional reason.
-    /// If target state is Completed, verificationStatus must be provided and must be 'VERIFIED'.
+    /// Completing or moving from Verifying to a subsequent Validated step requires 'VERIFIED'.
     /// </summary>
     public void Transition(TaskState targetState, string? reason = null, string? verificationStatus = null)
     {
@@ -111,6 +111,15 @@ public sealed class StateMachine
                         $"Completed requires verification status 'VERIFIED', but received '{verificationStatus}'.");
                 }
 
+                ApplyTransition(targetState, reason);
+                return;
+            }
+
+            if (CurrentState == TaskState.Verifying && targetState == TaskState.Validated)
+            {
+                if (!string.Equals(verificationStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase))
+                    throw new IllegalStateTransitionException(
+                        CurrentState, targetState, "The preceding step must be VERIFIED before continuing.");
                 ApplyTransition(targetState, reason);
                 return;
             }

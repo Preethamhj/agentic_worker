@@ -101,26 +101,51 @@ public sealed class TaskOrchestrator
                 return new TaskOrchestratorResult(taskId, stateMachine.CurrentState, receipts, verifications, "Plan produced no executable steps.");
             }
 
-            // 3. Process Steps
-            foreach (var step in plan.Steps)
+            var seenSteps = new HashSet<string>(StringComparer.Ordinal);
+            int? previousOrder = null;
+            foreach (var plannedStep in plan.Steps)
             {
+                if (string.IsNullOrWhiteSpace(plannedStep.StepId)
+                    || seenSteps.Contains(plannedStep.StepId)
+                    || (previousOrder is not null && plannedStep.Order <= previousOrder)
+                    || plannedStep.DependsOn is null
+                    || plannedStep.DependsOn.Any(dependency => !seenSteps.Contains(dependency)))
+                {
+                    const string reason = "Plan contains an invalid step identity, order, or dependency.";
+                    stateMachine.Transition(TaskState.Failed, reason);
+                    return new TaskOrchestratorResult(taskId, stateMachine.CurrentState, receipts, verifications, reason);
+                }
+
+                seenSteps.Add(plannedStep.StepId);
+                previousOrder = plannedStep.Order;
+            }
+
+            // 3. Process Steps
+            for (var index = 0; index < plan.Steps.Count; index++)
+            {
+                var step = plan.Steps[index];
                 cancellationToken.ThrowIfCancellationRequested();
 
                 // 3a. Safety Gate Evaluation
                 var safetyEval = await _safetyGate.EvaluateStepAsync(taskId, step.StepId, step.ToolCall.ToolId, step.ToolCall.Args, cancellationToken).ConfigureAwait(false);
                 if (!safetyEval.IsAllowed)
                 {
-                    stateMachine.Transition(TaskState.Validated, "Validated with safety rejection.");
+                    if (stateMachine.CurrentState == TaskState.Planned)
+                        stateMachine.Transition(TaskState.Validated, "Validated with safety rejection.");
                     stateMachine.Transition(TaskState.Failed, $"Safety gate rejected step '{step.StepId}': {safetyEval.RejectionReason}");
                     return new TaskOrchestratorResult(taskId, stateMachine.CurrentState, receipts, verifications, $"Safety gate rejected step: {safetyEval.RejectionReason}");
                 }
 
-                stateMachine.Transition(TaskState.Validated, $"Step '{step.StepId}' validated. Risk: {safetyEval.Risk}.");
+                var finalRisk = RiskLevel.Max(step.AdvisoryRisk, safetyEval.Risk);
+                stateMachine.Transition(TaskState.Validated, $"Step '{step.StepId}' validated. Risk: {finalRisk}.",
+                    stateMachine.CurrentState == TaskState.Verifying ? verifications[^1].Status : null);
                 var canonicalArgs = safetyEval.CanonicalArgs ?? step.ToolCall.Args;
 
                 // 3b. Approval
                 stateMachine.Transition(TaskState.AwaitingApproval, $"Step '{step.StepId}' awaiting approval.");
-                var approval = await _approvalHandler.RequestApprovalAsync(taskId, step.StepId, step.ToolCall.ToolId, canonicalArgs, safetyEval.Risk, cancellationToken).ConfigureAwait(false);
+                var approval = await _approvalHandler.RequestApprovalAsync(new ApprovalRequest(
+                    taskId, step.StepId, step.ToolCall.ToolId, canonicalArgs, finalRisk,
+                    step.AdvisoryRisk, safetyEval.Risk), cancellationToken).ConfigureAwait(false);
                 if (_auditStore is not null)
                 {
                     await _auditStore.RecordApprovalDecisionAsync(new ApprovalDecisionRecord(
@@ -147,7 +172,7 @@ public sealed class TaskOrchestrator
                     step.StepId,
                     step.ToolCall.ToolId,
                     canonicalArgs,
-                    safetyEval.Risk,
+                    finalRisk,
                     approval.Approver);
                 var stepToken = await _verifier.BeginStepAsync(authorization, cancellationToken).ConfigureAwait(false);
 
@@ -159,7 +184,7 @@ public sealed class TaskOrchestrator
                 var receipt = await _queue.EnqueueAsync(
                     taskId,
                     step.StepId,
-                    safetyEval.Risk,
+                    finalRisk,
                     async ct =>
                     {
                         stateMachine.Transition(TaskState.Executing, $"Step '{step.StepId}' executing.");
@@ -213,7 +238,8 @@ public sealed class TaskOrchestrator
 
                 if (string.Equals(verification.Status, "VERIFIED", StringComparison.OrdinalIgnoreCase))
                 {
-                    stateMachine.TransitionToCompleted("VERIFIED", $"Step '{step.StepId}' independently verified.");
+                    if (index == plan.Steps.Count - 1)
+                        stateMachine.TransitionToCompleted("VERIFIED", $"Step '{step.StepId}' independently verified.");
                 }
                 else
                 {

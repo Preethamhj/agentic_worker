@@ -21,6 +21,7 @@ public sealed class ApprovalViewModel : ViewModelBase
         _clock = clock ?? SystemClock.Instance;
         _userName = string.IsNullOrWhiteSpace(userName) ? Environment.UserName : userName;
         ToolId = request.ToolId;
+        Explanation = ApprovalExplanation.ForTool(request.ToolId);
         CanonicalArguments = request.CanonicalArgs;
         RiskBadge = request.Risk.ToUpperInvariant();
         ResolvedImagePath = request.ToolId == "app.launch" ? resolvedImagePath : null;
@@ -38,6 +39,9 @@ public sealed class ApprovalViewModel : ViewModelBase
 
     /// <summary>Tool identifier whose canonical call is awaiting approval.</summary>
     public string ToolId { get; }
+
+    /// <summary>Plain-language effect and verification description for the operation.</summary>
+    public ApprovalExplanation Explanation { get; }
 
     /// <summary>Canonical arguments passed to authorization signing.</summary>
     public IReadOnlyDictionary<string, object?> CanonicalArguments { get; }
