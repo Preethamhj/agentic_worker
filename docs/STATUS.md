@@ -1,6 +1,6 @@
 # Jarvis status
 
-Updated 2026-11-11. Default branch `master` is at `105eb3db415e0fc3da4b10467f81c3a9c7319c1d`, including the Google/mail work pushed this date. The active local branch is `live-ops` at `73425697f55daf09f3bc2c514ca7fbe9ff91f9b8` and is 30 commits ahead of `origin/live-ops`; it does not yet include the merge commit on `master`. The latest CI evidence remains run 126 for `release-prep`; CI for the pushed `master` head is not checked.
+Updated 2026-12-04. Local `master` contains merge `8f86c7d` of `ui-redesign` at `029e5fa` with the previous `origin/master` at `105eb3d`; the merge tree exactly matched `ui-redesign` before this status update. Publishing and CI for the updated `master` are not yet verified. The latest recorded CI evidence remains run 126 for `release-prep`.
 The `eval-paper-v1` tag remains frozen at `7b5b7e88de868e22c1e8f04d4f5de178bb807c66`. No tags were created, moved, or deleted.
 
 ## Latest verified gate
@@ -233,3 +233,13 @@ the executors are not wired and independent Flutter verification is not built.
 The targeted planner tests passed (15 tests); the installer, PATH changes,
 approval flow, full gate, and CI have not been verified. No Flutter installation
 was performed.
+
+On 2026-12-04, the owner requested publishing the current local code to
+`master`. The Release solution build passed with 0 warnings and 0 errors.
+Focused Release tests passed: Architecture 10, Core 75, Safety 132, and UI
+154, with 0 failures and 0 skips. The selected Python planner and rule tests
+passed 15 tests, and the browser observation script reported 5 regressions
+passed. The full gate, real scheduler and end-to-end workflows were not run;
+CI: not checked. `origin/live-ops` has a separate search verification commit
+`b88ec34` that is not included in the current `ui-redesign` code or this
+merge. The existing incomplete-feature and verification limitations remain.
