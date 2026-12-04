@@ -4,12 +4,11 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using Wpf.Ui.Controls;
 
 namespace Jarvis.UI;
 
 /// <summary>Main WPF task, evidence, audit history, and read-only settings surface.</summary>
-public partial class MainWindow : FluentWindow
+public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
 
@@ -106,8 +105,6 @@ public partial class MainWindow : FluentWindow
         var handle = new WindowInteropHelper(this).EnsureHandle();
         var darkMode = 1;
         _ = DwmSetWindowAttribute(handle, 20, ref darkMode, sizeof(int));
-        var mica = 2;
-        _ = DwmSetWindowAttribute(handle, 38, ref mica, sizeof(int));
         var rounded = 2;
         _ = DwmSetWindowAttribute(handle, 33, ref rounded, sizeof(int));
         Background = (Brush)FindResource("AppBackgroundBrush");

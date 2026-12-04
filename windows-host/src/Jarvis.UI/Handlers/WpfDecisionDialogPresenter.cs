@@ -20,6 +20,10 @@ public sealed class WpfDecisionDialogPresenter : IDecisionDialogPresenter
         var body = new StackPanel { Margin = new Thickness(18), Width = 560 };
         AddRiskBadge(body, viewModel.RiskBadge);
         AddText(body, $"Tool: {viewModel.ToolId}");
+        AddText(body, $"Why: {viewModel.Explanation.Purpose}");
+        AddText(body, $"What it does: {viewModel.Explanation.Effect}");
+        AddText(body, $"Verification: {viewModel.Explanation.Verification}");
+        AddText(body, "To change the request, deny this step and submit a revised request.");
         AddText(body, "Canonical arguments (the values approved and signed):");
         var canonical = string.Join(
             Environment.NewLine,

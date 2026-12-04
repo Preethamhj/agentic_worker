@@ -82,6 +82,7 @@ internal static class BrowserObservationScripts
             };
             const selector = __JARVIS_SELECTOR__;
             const found = Array.from(document.querySelectorAll(selector));
+            let linkTargetsTruncated = false;
             const elements = found.slice(0, 400).map(element => {
                 const attributes = {};
                 for (const name of ["type", "name", "placeholder", "aria-label", "aria-expanded",
@@ -89,8 +90,13 @@ internal static class BrowserObservationScripts
                     const value = element.getAttribute(name);
                     if (value !== null) attributes[name] = value.slice(0, 300);
                 }
-                if (element instanceof HTMLAnchorElement && element.href) {
-                    attributes.href = element.href.slice(0, 2000);
+                if (element instanceof HTMLAnchorElement) {
+                    const href = element.href;
+                    if (href && href.length <= 8192) {
+                        attributes.href = href;
+                    } else if (href) {
+                        linkTargetsTruncated = true;
+                    }
                 }
                 const isDisabled = ("disabled" in element && element.disabled)
                     || element.getAttribute("aria-disabled") === "true";
@@ -115,6 +121,7 @@ internal static class BrowserObservationScripts
                 elements,
                 isTruncated: found.length > elements.length
                     || fullPageText.length > pageText.length
+                    || linkTargetsTruncated
             };
         })()
         """.Replace("__JARVIS_SELECTOR__", System.Text.Json.JsonSerializer.Serialize(InteractiveSelector), StringComparison.Ordinal);

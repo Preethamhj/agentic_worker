@@ -58,7 +58,14 @@ public sealed record BrowserPageDisclosure(
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>Builds a bounded disclosure projection from one active observation.</summary>
-    public static BrowserPageDisclosure Create(ObservationResult observation)
+    public static BrowserPageDisclosure Create(ObservationResult observation) =>
+        Create(observation, linksOnly: false);
+
+    /// <summary>Builds a links-only projection without disclosing page title or text.</summary>
+    public static BrowserPageDisclosure CreateLinksOnly(ObservationResult observation) =>
+        Create(observation, linksOnly: true);
+
+    private static BrowserPageDisclosure Create(ObservationResult observation, bool linksOnly)
     {
         ArgumentNullException.ThrowIfNull(observation);
         var snapshot = observation.Snapshot;
@@ -67,17 +74,19 @@ public sealed record BrowserPageDisclosure(
         if (snapshot.IsLoading)
             throw new InvalidOperationException("The page is still loading.");
 
-        if (LooksCredentialLike(snapshot.Title)
+        if (!linksOnly && (LooksCredentialLike(snapshot.Title)
             || LooksCredentialLike(snapshot.VisibleText)
             || snapshot.Elements.Any(element =>
                 string.Equals(element.Role, "link", StringComparison.OrdinalIgnoreCase)
-                && LooksCredentialLike(element.Name)))
+                && LooksCredentialLike(element.Name))))
             throw new InvalidOperationException("Potential credential content was found; page disclosure was blocked.");
 
-        var title = Sanitize(snapshot.Title, 500);
-        var text = Sanitize(snapshot.VisibleText);
+        var title = linksOnly ? string.Empty : Sanitize(snapshot.Title, 500);
+        var text = linksOnly ? string.Empty : Sanitize(snapshot.VisibleText);
         var mainFrame = snapshot.Frames.Single(frame => frame.IsMainFrame);
         var warnings = new List<string>();
+        if (linksOnly)
+            warnings.Add("Page title and text are omitted; links with credential-like labels are omitted.");
         if (snapshot.IsTruncated)
             warnings.Add("The snapshot is truncated; only part of the page is included in the disclosure.");
         if (observation.Issues.Count != 0)
@@ -87,9 +96,12 @@ public sealed record BrowserPageDisclosure(
                 element.FrameId == mainFrame.FrameId
                 && string.Equals(element.Role, "link", StringComparison.OrdinalIgnoreCase)
                 && element.IsVisible
-                && element.IsEnabled)
+                && element.IsEnabled
+                && (!linksOnly || !LooksCredentialLike(element.Name)))
             .Select(element => (Element: element, Target: GetWebTarget(element), Label: Sanitize(element.Name, 500)))
-            .Where(item => item.Target is not null && !string.IsNullOrWhiteSpace(item.Label))
+            .Where(item => item.Target is not null
+                && !string.IsNullOrWhiteSpace(item.Label)
+                && (!linksOnly || !ContainsCredentialMarker(item.Label)))
             .Select(item => new BrowserDisclosureLink(
                 CreateTemporaryId(),
                 item.Label,

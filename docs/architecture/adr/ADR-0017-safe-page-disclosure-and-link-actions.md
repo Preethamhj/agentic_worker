@@ -159,3 +159,20 @@ model planner. This produces a proposal only: separate action approval,
 signed authorization, stable-node revalidation and independent verification
 are unchanged. For exact-label requests, the approved projection is processed
 by the local AI server but is not sent to Ollama.
+
+## Follow-up (2026-12-02): links-only browser chat projection
+
+The owner requested access to page links. Browser chat now offers a projection
+containing only eligible visible link labels and temporary IDs; title and
+visible page text are omitted. Links with credential-like labels or recognized
+credential parameters in their destinations are omitted. Page text outside the projection
+no longer blocks this links-only disclosure. The user must confirm the exact
+projection for each request, and the separate action approval, signed
+authorization, stable-node binding, revalidation and independent verification
+remain unchanged. Other uses of the full page projection retain their existing
+credential-content checks.
+
+Credential filtering is heuristic: users must inspect the preview and decline
+disclosure if it contains private information. The projection may be partial,
+and continuously changing pages may still prevent link binding. This change
+does not authorize form filling or cart actions.

@@ -54,6 +54,34 @@ public class SafetyGateTests
     }
 
     [Fact]
+    public async Task Mutating_Tool_Misconfigured_As_Low_Still_Requires_Approval()
+    {
+        var source = _toolPolicy.Tools["fs.create_file"];
+        var lowRiskTool = new ToolDefinition
+        {
+            ToolId = source.ToolId,
+            Version = source.Version,
+            Risk = "low",
+            Enabled = source.Enabled,
+            Description = source.Description,
+            ArgsSchema = source.ArgsSchema
+        };
+        var gate = new SafetyGate(new ToolPolicy([lowRiskTool], Array.Empty<string>()),
+            _authService, _approvalProvider);
+        _approvalProvider.NextApprovalResult = new ApprovalDecision(false, "user", "Denied");
+        var args = new JsonObject { ["path"] = @"C:\allowed\file.txt", ["content"] = "test" };
+
+        var evaluation = await gate.EvaluateStepAsync("task-low", "step-low", "fs.create_file",
+            new Dictionary<string, object?> { ["path"] = @"C:\allowed\file.txt", ["content"] = "test" });
+        var result = await gate.EvaluateAndAuthorizeAsync("task-low", "step-low", "fs.create_file", args, "low");
+
+        evaluation.Risk.Should().Be("medium");
+        result.Approved.Should().BeFalse();
+        _approvalProvider.CallCount.Should().Be(1);
+        _approvalProvider.LastRequest!.Risk.Should().Be("medium");
+    }
+
+    [Fact]
     public async Task EvaluateStep_Rejects_NonString_Json_Path()
     {
         var args = JsonSerializer.Deserialize<Dictionary<string, object?>>("""{"path":123,"content":"test"}""")!;
@@ -109,6 +137,8 @@ public class SafetyGateTests
     [InlineData("high", "low", "high")]
     [InlineData("medium", "high", "high")]
     [InlineData("high", "high", "high")]
+    [InlineData("invalid", "low", "high")]
+    [InlineData("low", "invalid", "high")]
     public void MaxRisk_Calculates_Authoritative_Maximum(string advisory, string policy, string expectedFinal)
     {
         SafetyGate.MaxRisk(advisory, policy).Should().Be(expectedFinal);

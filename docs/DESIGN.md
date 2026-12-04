@@ -291,6 +291,12 @@ JSON Schemas in `contracts/schemas/` are the ground truth. Python (Pydantic) and
 Transitions:
 `created` -> `context_resolved` -> `parsed` -> `planned` -> `validated` -> `awaiting_approval` -> `approved` -> `queued` -> `executing` -> `verifying` -> `completed`
 
+For a multi-step plan, after a step is independently VERIFIED, the next
+validated step may transition from `verifying` back to `validated`. The
+task becomes `completed` only after the final step is VERIFIED; non-VERIFIED
+results stop execution. See
+[ADR-0019](architecture/adr/ADR-0019-automation-approval-and-step-lifecycle.md).
+
 Exit states from any non-terminal state: `failed`, `cancelled`, `timeout`.
 Terminal states: `completed`, `failed`, `cancelled`, `timeout`.
 Legal transition table lives in `Jarvis.Core/StateMachine.cs`. Every transition is logged to `audit.db`.
@@ -301,11 +307,14 @@ Legal transition table lives in `Jarvis.Core/StateMachine.cs`. Every transition 
 
 | Risk Level | Examples | Behavior |
 | :--- | :--- | :--- |
-| **Low** | Search, read-only queries | Auto-run, logged |
+| **Low** | Search, read-only queries | May auto-run or prompt depending on the host, logged |
 | **Medium** | Create file/folder, launch app, schedule reminder | Plan shown, one-click approval, logged |
 | **High** | Delete, registry, shell | Modal confirm showing canonical args, only 1 active high-risk task, deny on timeout |
 
 - Authoritative risk is `max(Python advisory risk, C# policy risk)`. C# is authoritative.
+- Only `fs.search_files` is eligible for low-risk treatment; all other registered
+  tools have a minimum medium risk, even if configured lower. Unrecognized risk
+  values are treated as high. Approval remains per step, and timeout denies it.
 - **Path Policy (`Jarvis.Safety.PathPolicy`):** Allowed roots come from config (default: `Jarvis` folder under user's Documents). Expand env vars, resolve full path, normalize Unicode NFC, case-insensitive. Reject `..`, junctions, symlinks (reparse points), UNC paths, device paths, reserved names (`CON`, `NUL`), alternate data streams.
 - **Network boundary:** The Python AI server binds 127.0.0.1 and may call only loopback and the configured local Ollama service; it never contacts Google or browser sites. C# API clients use `GoogleEndpointPolicy` and `GoogleHttpMessageHandler` for external Google HTTP traffic. Google access is default-deny, requires the optional `integrations.google.network_policy.enabled` setting, HTTPS, port 443, exact host and path matches, public DNS results, and normal TLS certificate validation. Calendar/Gmail API methods are restricted to GET/HEAD, OAuth token exchange/refresh/revocation requests to POST, and authorization/certificate retrieval to GET. Automatic redirects and system proxies are disabled; a redirect outside the allowlist is rejected. The separate user-operated WebView2 workspace may navigate user-selected HTTP/HTTPS sites using its dedicated Jarvis profile; no other arbitrary host networking is authorized.
 - **API Hardening:** Bind the AI server to 127.0.0.1 only. No CORS. HMAC key in DPAPI. Run non-elevated.
@@ -318,7 +327,7 @@ Legal transition table lives in `Jarvis.Core/StateMachine.cs`. Every transition 
 - **Sinks:** Serilog compact JSON to `logs/host-*.jsonl`, SQLite `audit.db`, Python `structlog` JSON to `logs/ai-server.jsonl`.
 - **Targets:** Rule fast path < 50 ms, Verification per file step < 500 ms, unapproved outbound network calls = 0, Python-to-Google calls = 0, Startup ready < 30 s. C# Google calls are limited to the exact endpoints in ADR-0010 and require explicit configuration.
 - **Google UI data:** Calendar data is requested only after the user selects Refresh in the dedicated UI tab and is bounded to 10 upcoming primary-calendar events. Gmail prompt-bar searches exclude spam and show up to 100 subject/sender/date rows; today's requests use a local-day date range. Bodies are fetched only after an explicit Explain request for one selected message, and attachments are never loaded. Only that selected message is summarized by the configured loopback Ollama model, with a 180-second timeout. Drive and Meet are disabled in the shared settings.
-- **Browser UI:** The WebView2 browser uses a dedicated `%LOCALAPPDATA%\Jarvis\Browser\Profile` user-data directory and supports multiple tabs. Manual navigation, explicit main-prompt “open ... in browser” requests, and internet searches may navigate to HTTP/HTTPS pages; searches open Google's results page for user selection and do not retrieve/rank results in Jarvis. Downloads and site permission requests are denied. Browser chat currently supports approved searches only. Page-aware disclosure and link opening are governed by ADR-0017; form filling, booking, scripts, and browser persistence are not authorized.
+- **Browser UI:** The WebView2 browser uses a dedicated `%LOCALAPPDATA%\Jarvis\Browser\Profile` user-data directory and supports multiple tabs. Manual navigation, explicit main-prompt “open ... in browser” requests, and internet searches may navigate to HTTP/HTTPS pages; searches open Google's results page for user selection and do not retrieve/rank results in Jarvis. Downloads and site permission requests are denied. Browser chat supports approved searches and visible-link opening. Its per-request approved projection contains eligible link labels and temporary IDs only, not page title, page text or destinations. Page-aware disclosure and link opening are governed by ADR-0017; form filling, booking, scripts, and browser persistence are not authorized.
 
 ---
 

@@ -3,6 +3,68 @@
 This report concerns Phase 4 of the user-provided browser-agent specification.
 Repository phase numbering is separate from the specification's phase numbers.
 
+## Links-only browser chat (2026-12-02)
+
+The owner requested that Ollama receive page links. Browser chat now previews
+only visible eligible link labels and temporary IDs; page title and text are
+omitted. Links with credential-like labels or recognized credential parameters
+in their destinations are excluded. The user must approve each disclosure and each link action;
+signed authorization, stable-node binding, revalidation and independent
+verification are unchanged. Knowledge-space and other full-page projections
+keep their existing checks. Filtering is heuristic and the user must inspect
+the preview for sensitive data.
+
+Changed `BrowserPageDisclosure.cs`, `BrowserWorkspace.xaml.cs`, and
+`BrowserPageDisclosureTests.cs`; updated ADR-0017 and status. Focused UI
+disclosure, link-observer and knowledge-space tests: **35 passed, 0 failed,
+0 skipped**. Browser link verifier: **28 passed, 0 failed, 0 skipped**.
+The links-only tests failed to compile before the implementation existed.
+There was no live YouTube, approval-dialog, Ollama or end-to-end test. Busy
+pages may still fail link binding; cart actions remain unimplemented.
+Full gate and CI: not checked.
+
+```powershell
+dotnet test windows-host\tests\Jarvis.UI.Tests\Jarvis.UI.Tests.csproj -c Release --no-restore --disable-build-servers -m:1 --filter 'FullyQualifiedName~BrowserPageDisclosureTests|FullyQualifiedName~CdpLinkObserverTests|FullyQualifiedName~BrowserKnowledgeSpaceTests'
+dotnet test windows-host\tests\Jarvis.Verification.Tests\Jarvis.Verification.Tests.csproj -c Release --no-restore --disable-build-servers -m:1 --filter 'FullyQualifiedName~BrowserOpenLinkVerifierTests'
+.\scripts\check-all.ps1
+```
+
+## Browser link-target follow-up (2026-11-28)
+
+The browser's observation script previously cut link destinations at 2,000
+characters before creating the signed action. That could authorize and open a
+different URL from the website's link. Observed HTTP(S) targets up to 8,192
+characters are now retained intact; longer targets are omitted and the preview
+reports a partial snapshot. Disclosure consent, separate action approval,
+signed authorization, link revalidation and independent verification remain.
+
+Changed `BrowserObservationScripts.cs`; added
+`BrowserObservationScripts.test.js`, which runs the actual capture script with
+a synthetic DOM. Node regression: **5 passed** at lengths 1,999, 2,000, 2,001,
+8,192 and 8,193. Focused UI browser/CDP tests: **101 passed, 0 failed, 0
+skipped**. Browser link verifier: **28 passed, 0 failed, 0 skipped**.
+SafetyGate: **25 passed, 0 failed, 0 skipped**. This did not exercise a live
+WebView2 site, approval dialog, Ollama or the full workflow. The Node regression
+is a separate command and is not included in the .NET test suite. Real-site
+problems, redirects, dynamically changing pages and links outside the bounded
+main-frame observation remain possible limitations. Full gate not run:
+it runs owner-operated real-scheduler tests and may exceed the five-minute
+command limit. CI: not checked.
+
+The owner later described a YouTube browser-chat instruction, "open the best
+cpp tutorial", producing a permission-related chat error with link/hash-like
+values. The exact message and a live reproduction were not available, so its
+cause is unknown and the length fix is not claimed to resolve it. Browser
+search and opening a visible link are separate approved operations; choosing
+the "best" tutorial is not independently verified by the browser verifier.
+
+```powershell
+node windows-host\tests\Jarvis.UI.Tests\BrowserObservationScripts.test.js
+dotnet test windows-host\tests\Jarvis.UI.Tests\Jarvis.UI.Tests.csproj -c Release --no-restore --disable-build-servers -m:1 --filter 'FullyQualifiedName~Browser|FullyQualifiedName~Cdp'
+dotnet test windows-host\tests\Jarvis.Verification.Tests\Jarvis.Verification.Tests.csproj -c Release --no-restore --disable-build-servers -m:1 --filter 'FullyQualifiedName~BrowserOpenLinkVerifierTests'
+dotnet test windows-host\tests\Jarvis.Safety.Tests\Jarvis.Safety.Tests.csproj -c Release --no-restore --disable-build-servers -m:1 --filter 'FullyQualifiedName~SafetyGateTests'
+```
+
 ## Exact link-label planning follow-up (2026-11-11)
 
 The owner supplied a transcript in which the first Mobiles request was

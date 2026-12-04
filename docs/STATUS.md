@@ -156,3 +156,80 @@ On 2026-11-11 the owner requested publishing the browser work on `live-ops` and 
 On 2026-11-16, the remaining local worktree changes were committed and pushed to `origin/live-ops`: the Windows setup script adjustment, the reminder executor edit, the Google authentication test harness, the CORE-1 verification script, and the development/session handoff documents. A machine-specific path in the handoff document was generalized before publishing. `git diff --cached --check` reported trailing spaces in the new Markdown documents; no tests or CI were run for this synchronization.
 
 On 2026-11-23, UI redesign work started on branch `ui-redesign`. The WPF project is now targetting .NET 10 and uses a central dark-violet glass theme with shared control styles, a custom draggable title bar, Windows Mica/dark-mode/rounded-corner P/Invoke fallbacks, and themed browser and decision surfaces. Added `WPF-UI` 4.3.0. The complete solution build passed with 0 warnings and 0 errors; UI tests passed 137/137 and architecture tests passed 10/10. Manual title-bar, DPI, Mica, browser, and approval-dialog interaction remains owner-verified. No business logic or event handler behavior was changed.
+
+On 2026-11-23, a black/empty redesigned window was reported. An attempted native-window fallback exposed a WPF startup exception: the glass-card `CornerRadius` resource was a `Double`, not a `CornerRadius`. The resource now has the correct type. The window now uses native WPF `WindowChrome` rather than `FluentWindow`; the unused WPF-UI package and Mica request were removed. The tab template now displays headers rather than page contents. A live Debug launch displayed the prompt, controls and all nine tab labels after the fixes; the visual check preceded the equivalent change from a literal radius to a correctly typed resource. Release solution build: 0 warnings, 0 errors; UI tests: 139 passed, 0 failed, 0 skipped, including two new theme regression tests. Title-bar interactions, DPI, complete workflows and a live launch of the final resource revision remain unverified. Full gate not run; CI: not checked.
+
+On 2026-11-28, browser link review found that destinations were silently truncated at 2,000 characters before authorization and navigation. The capture now preserves targets through 8,192 characters and omits longer ones with a partial-snapshot warning; approvals, signing, revalidation and verification are unchanged. Synthetic browser-script regression: 5 passed; focused UI browser/CDP tests: 101 passed; browser link verifier: 28 passed; SafetyGate: 25 passed. The Node regression runs separately from .NET tests. No real-site or end-to-end approval/Ollama/WebView2 test was performed; full gate and CI not checked. See [PHASE-10.md](phases/PHASE-10.md).
+
+The owner later reported a permission-related browser-chat error for "open the best cpp tutorial" on YouTube. The exact error and a live reproduction were not provided; its cause is unknown, and the link-length fix has not been shown to resolve it.
+
+On 2026-11-29, Browser Knowledge Space Phase 1 added a bounded domain record
+for a named, user-curated collection. It accepts only unique temporary IDs from
+the current visible-link disclosure, with a default 25-page/one-hop budget;
+there is no crawl, page-content storage, Ollama disclosure, indexing or Q&A.
+Existing browser safety rules are unchanged. Browser Core Release build passed
+with 0 warnings and 0 errors. The new focused UI-hosted domain tests were not
+verified because the UI dependency-chain build did not complete within the
+30-second command observation cap. Full gate and CI: not checked. See
+`docs/phases/PHASE-11.md` and ADR-0018.
+
+On 2026-11-29, the owner selected human approval for system-changing operations
+and approved a verified-next-step state-machine transition. WPF and CLI now
+explain known operations and their verification; the safety gate enforces at
+least medium risk for all registered tools except `fs.search_files`, and
+correctly propagates final advisory/policy risk to approval and authorization.
+Validated multi-step plans continue only after VERIFIED and separately approve
+each step. Release tests: Core 75, Safety 132, UI 152, Architecture 10, focused
+E2E console approval 5; all passed without skips. This is not a live workflow
+test. Winget installs/removals, PATH updates, health checks and in-place plan
+editing remain unimplemented; package-service access is not authorized by the
+current network policy. Full gate and CI not checked. See
+[PHASE-automation.md](phases/PHASE-automation.md) and
+[ADR-0019](architecture/adr/ADR-0019-automation-approval-and-step-lifecycle.md).
+
+On 2026-11-29, the owner reported "Application 'flutter' is not in the
+allowlist" for "set up the flutter for my laptop". A focused local Python
+check confirmed the rule fast path returns no intent for that request and
+`ToolMapper` rejects `app.launch` with `app_id=flutter` with the exact reported
+message. This reproduces the mapping failure, not the live model call. No
+allowlist or safety check was removed: an application launch is not an SDK
+installation, and package installation remains unimplemented. No tests or CI
+were run for this diagnosis.
+
+On 2026-12-02, the owner reported that a YouTube tutorial request failed with
+page-change and potential-credential messages. The link observer rejects an
+unstable capture after retries; the disclosure filter blocks credential-related
+words or token-like text before sending page content to Ollama. The particular
+trigger and the cause of the reported page change were not captured, so neither
+is confirmed; no live reproduction was performed. No browser code was changed.
+The owner requested unrestricted page context for Ollama and declined a
+filtered, previewed alternative. Unrestricted disclosure conflicts with the
+existing credential and per-disclosure protections, so no change was made; a
+compatible approach remains unresolved.
+
+Later the owner requested links-only access. Browser chat now offers only
+eligible visible link labels and temporary IDs, omitting page title and text;
+credential-like labels and destinations with recognized credential parameters
+are excluded.
+Each disclosure still requires confirmation, and link approval, binding,
+revalidation and verification are unchanged. Focused UI disclosure, observer
+and knowledge-space tests: **35 passed, 0 failed, 0 skipped**; browser link
+verifier tests: **28 passed, 0 failed, 0 skipped**. No live YouTube or
+end-to-end test was performed; changing pages can still fail binding, and
+credential filtering is heuristic. Cart actions are not implemented. Full
+gate and CI: not checked.
+
+The owner requested a generalized find-product and add-to-cart workflow and
+accepted stopping on unsafe or ambiguous controls and reporting an unverified
+result when cart changes cannot be independently confirmed. Current browser
+actions do not include cart mutations, and arbitrary page labels cannot prove
+that a click is non-transactional or that a specific product entered the cart.
+No cart action was implemented; site-specific evidence or another trustworthy
+site contract is needed before a site can be supported.
+
+Flutter SDK installation work is in progress, not usable end to end: the typed
+planner and registry entries exist, and executor drafts have been added, but
+the executors are not wired and independent Flutter verification is not built.
+The targeted planner tests passed (15 tests); the installer, PATH changes,
+approval flow, full gate, and CI have not been verified. No Flutter installation
+was performed.

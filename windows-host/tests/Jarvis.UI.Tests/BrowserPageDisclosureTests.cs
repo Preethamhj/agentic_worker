@@ -105,6 +105,43 @@ public sealed class BrowserPageDisclosureTests
     }
 
     [Fact]
+    public void LinksOnly_Excludes_Page_Text_And_Suspicious_Labels()
+    {
+        var original = CreateObservation(
+            "Password and private page text",
+            [
+                Link("C++ tutorial", "https://example.test/tutorial", true, true),
+                Link("Password reset", "https://example.test/reset", true, true),
+                Link("a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "https://example.test/private", true, true),
+                Link("Unsafe target", "https://example.test/?token=hidden", true, true)
+            ]);
+        var observation = original with { Snapshot = original.Snapshot with { Title = "Secret account" } };
+
+        var disclosure = BrowserPageDisclosure.CreateLinksOnly(observation);
+
+        disclosure.Title.Should().BeEmpty();
+        disclosure.VisibleText.Should().BeEmpty();
+        disclosure.Links.Should().ContainSingle().Which.Label.Should().Be("C++ tutorial");
+        disclosure.FormatPreview().Should().Contain("C++ tutorial")
+            .And.NotContain("Password").And.NotContain("Secret").And.NotContain("example.test")
+            .And.NotContain("a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6");
+        disclosure.Warnings.Should().Contain(warning => warning.Contains("omitted"));
+    }
+
+    [Fact]
+    public void LinksOnly_Rejects_Inactive_Or_Loading_Page()
+    {
+        var inactive = CreateObservation("Page", [], isActive: false);
+        var loading = CreateObservation("Page", [], isLoading: true);
+
+        var inactiveAction = () => BrowserPageDisclosure.CreateLinksOnly(inactive);
+        var loadingAction = () => BrowserPageDisclosure.CreateLinksOnly(loading);
+
+        inactiveAction.Should().Throw<InvalidOperationException>();
+        loadingAction.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
     public void Create_Discloses_Truncated_Observations_With_A_Preview_Warning()
     {
         var observation = CreateObservation("Page", [], isTruncated: true);

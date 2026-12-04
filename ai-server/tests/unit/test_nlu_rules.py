@@ -82,6 +82,15 @@ def test_rule_launch_app() -> None:
     assert intent.entities["app_id"] == "notepad"
 
 
+def test_rule_setup_flutter_is_not_mapped_to_app_launch() -> None:
+    intent = parse_rules_fast_path("set up the flutter for my laptop")
+
+    assert intent is not None
+    assert intent.action == "setup.flutter"
+    assert intent.entities == {}
+    assert intent.risk.level == "high"
+
+
 def test_rule_schedule_reminder() -> None:
     text = "remind me buy groceries at 5:00 pm"
     intent = parse_rules_fast_path(text)

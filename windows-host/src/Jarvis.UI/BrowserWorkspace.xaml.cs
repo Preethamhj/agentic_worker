@@ -463,17 +463,17 @@ public partial class BrowserWorkspace : UserControl
                     + "Search may still be requested.\n");
                 observation = await tab.ObserveAsync(ReferenceEquals(GetSelectedBrowserTab(), tab), cancellation.Token);
             }
-            var disclosure = BrowserPageDisclosure.Create(observation);
+            var disclosure = BrowserPageDisclosure.CreateLinksOnly(observation);
             var page = new Jarvis.Contracts.BrowserPageContextDto(
                 disclosure.Title,
                 disclosure.VisibleText,
                 disclosure.Links.Select(link => new Jarvis.Contracts.BrowserPageLinkDto(link.Id, link.Label)).ToArray());
             ChatTranscript.AppendText(
-                "Jarvis: Exact page projection proposed for local Ollama (no URL or form values):\n"
+                "Jarvis: Exact link projection proposed for local Ollama (no page text, URL or form values):\n"
                 + disclosure.FormatPreview()
                 + "\n");
             ChatTranscript.ScrollToEnd();
-            var confirmMessage = "Send the exact page projection shown above, with your instruction, to local Ollama?";
+            var confirmMessage = "Send the exact link projection shown above, with your instruction, to local Ollama?";
             var owner = Window.GetWindow(this);
             var disclosureDecision = owner is null
                 ? MessageBox.Show(confirmMessage, "Confirm page disclosure", MessageBoxButton.YesNo, MessageBoxImage.Warning)

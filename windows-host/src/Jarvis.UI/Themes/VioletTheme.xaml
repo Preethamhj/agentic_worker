@@ -40,7 +40,7 @@
 
     <sys:Double x:Key="RadiusSmall">8</sys:Double>
     <sys:Double x:Key="RadiusMedium">12</sys:Double>
-    <sys:Double x:Key="RadiusLarge">18</sys:Double>
+    <CornerRadius x:Key="RadiusLarge">18</CornerRadius>
 
     <Style TargetType="Window">
         <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI" />
@@ -213,7 +213,8 @@
                     <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent"
                             BorderThickness="0,0,0,2" CornerRadius="8,8,0,0"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <ContentPresenter ContentSource="Header"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
