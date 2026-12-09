@@ -26,6 +26,48 @@ public class AuthorizationTests
     }
 
     [Fact]
+    public void Flutter_Install_Authorization_Has_Fixed_Resolved_Expected_Target()
+    {
+        var record = _authService.IssueAuthorization(
+            "task-flutter",
+            "step-install",
+            "flutter.install_sdk",
+            new Dictionary<string, object?>
+            {
+                ["version"] = "3.50.1",
+                ["archive_url"] = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.1-stable.zip",
+                ["sha256"] = "33c1e3d4dd08f1136ddb9c7976cfd2b0ab20296f1565b78ba176a4cbb4e140eb",
+                ["install_path"] = "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter"
+            });
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        record.Expected["exists"].Should().Be(true);
+        record.Expected["path"].Should().Be(
+            Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools", "flutter")));
+    }
+
+    [Fact]
+    public void Flutter_Path_Authorization_Has_Fixed_Hkcu_Target()
+    {
+        var record = _authService.IssueAuthorization(
+            "task-flutter",
+            "step-path",
+            "flutter.add_user_path",
+            new Dictionary<string, object?>
+            {
+                ["path"] = "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter\\bin"
+            });
+
+        record.Expected["path"].Should().Be("%LOCALAPPDATA%\\Jarvis\\Tools\\flutter\\bin");
+        record.WatchScopes.Should().Contain(
+            Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Jarvis",
+                "Tools",
+                "flutter")));
+    }
+
+    [Fact]
     public void Reminder_Authorization_Uses_Injected_Data_Location()
     {
         var location = new FixedReminderDataLocation(Path.Combine(Path.GetTempPath(), "jarvis-reminder-test", Guid.NewGuid().ToString("N")));

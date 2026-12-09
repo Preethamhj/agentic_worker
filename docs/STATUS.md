@@ -7,6 +7,24 @@ The `eval-paper-v1` tag remains frozen at `7b5b7e88de868e22c1e8f04d4f5de178bb807
 
 On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark-single-agent.ps1` with the 30-prompt matrix at `scripts/single-agent-benchmark-prompts.json`. The protocol and initial live-pilot summary are in `docs/research/SINGLE-AGENT-BASELINE.md`. One warm-model repetition passed 25/30 prompt expectations; median `/v1/plan` latency was 1.360 seconds, mean 6.377 seconds, and p95 24.367 seconds. This pilot is not a statistically stable effectiveness claim and does not include approval, execution, verification, reporting, or UI latency. Full gate and CI for this benchmark change are not checked.
 
+## Typed CLI operation design
+
+On 2026-12-09, [ADR-0020](architecture/adr/ADR-0020-typed-cli-operation-framework.md) was proposed to define the next implementation boundary. It requires typed registry tools instead of model-generated shell commands, with Flutter SDK install and current-user PATH setup as the first concrete slice. The existing Flutter executors remain unwired; package/network and independent PATH verification work are not complete.
+
+## 2026-12-09 typed Flutter slice
+
+- The Flutter installers are now registered in the shared composition host.
+- Flutter archive download requires an enabled controlled Google/network policy and remains an explicit signed approval.
+- Signed authorizations now derive fixed resolved Flutter install targets and fixed HKCU PATH expectations.
+- Independent verification now supports `flutter.install_sdk` directory evidence and `flutter.add_user_path` HKCU PATH evidence.
+- `flutter.add_user_path` verification requires exactly one matching fixed bin entry.
+- Build passed with 0 warnings and 0 errors.
+- Safety tests passed 136/136.
+- Tools tests passed 11/11.
+- Verification tests passed 133, with 2 real-scheduler tests skipped.
+- The focused Flutter planner test passed.
+- Live archive download, disk installation, PATH mutation, and new-shell `flutter` discovery were not run.
+
 ## 2026-12-09 test continuation
 
 - Benchmark dry-run and prompt-matrix validation passed.

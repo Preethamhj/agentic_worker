@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Win32;
 using Jarvis.Contracts;
 using Jarvis.Infrastructure;
 
@@ -222,7 +223,7 @@ public sealed class VerificationEngine : IVerifier
         }
 
         var sideEffectOutcome = "PASSED";
-        if (authorization.ToolId is "fs.create_file" or "fs.create_folder")
+        if (authorization.ToolId is "fs.create_file" or "fs.create_folder" or "flutter.install_sdk")
         {
             var beforeEntries = token.BeforeSnapshots.ToDictionary(entry => entry.Path, StringComparer.OrdinalIgnoreCase);
             var targetPath = authorization.CanonicalArgs.TryGetValue("path", out var path) && path is string target
@@ -404,7 +405,7 @@ public sealed class VerificationEngine : IVerifier
                 cancellationToken);
             var match = MatchesExpected(authorization, observedFile, observation, out var detail);
             return new IndependentEvidenceObservation(
-                authorization.ToolId == "fs.create_folder" ? "dir_exists" : "file_exists",
+                authorization.ToolId is "fs.create_folder" or "flutter.install_sdk" ? "dir_exists" : "file_exists",
                 nameof(FileEvidenceCollector),
                 new Dictionary<string, object?>
                 {
@@ -431,8 +432,86 @@ public sealed class VerificationEngine : IVerifier
                 authorization,
                 token.BeforeSchedulerTasks ?? [],
                 cancellationToken),
+            "flutter.add_user_path" => CollectFlutterUserPathEvidence(authorization, cancellationToken),
             _ => throw new ArgumentException($"Unsupported verification tool '{authorization.ToolId}'.", nameof(authorization))
         };
+    }
+
+    private static IndependentEvidenceObservation CollectFlutterUserPathEvidence(
+        AuthorizationRecordDto authorization,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows())
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false, ["supported"] = false },
+                false,
+                "User PATH verification is supported only on Windows.");
+        }
+
+        var entries = Array.Empty<string>();
+        try
+        {
+            using var environment = Registry.CurrentUser.OpenSubKey("Environment", writable: false);
+            var userPath = environment?.GetValue("Path", null) as string;
+            entries = string.IsNullOrWhiteSpace(userPath)
+                ? []
+                : userPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or System.Security.SecurityException)
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false, ["error"] = exception.Message },
+                false,
+                "Could not independently read the HKCU Environment PATH.");
+        }
+
+        if (!authorization.CanonicalArgs.TryGetValue("path", out var signedPath)
+            || signedPath is not string signedPathValue)
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false },
+                false,
+                "Signed Flutter PATH argument is missing.");
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var expectedPath = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools", "flutter", "bin"));
+        var matching = entries.Where(entry =>
+            string.Equals(
+                Path.TrimEndingDirectorySeparator(Environment.ExpandEnvironmentVariables(entry)),
+                Path.TrimEndingDirectorySeparator(expectedPath),
+                StringComparison.OrdinalIgnoreCase)).Count();
+
+        var match = string.Equals(
+                signedPathValue,
+                "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter\\bin",
+                StringComparison.Ordinal)
+            && matching == 1;
+
+        return new IndependentEvidenceObservation(
+            "path_entry",
+            nameof(Registry),
+            new Dictionary<string, object?>
+            {
+                ["exists"] = matching > 0,
+                ["matching_entries"] = matching,
+                ["expected_path"] = expectedPath
+            },
+            match,
+            match
+                ? "The fixed Flutter bin directory appears exactly once in HKCU PATH."
+                : "HKCU PATH does not contain exactly one fixed Flutter bin directory.");
     }
 
     private static bool MatchesExpected(
@@ -442,7 +521,7 @@ public sealed class VerificationEngine : IVerifier
         out string detail)
     {
         var mismatches = new List<string>();
-        var expectsDirectory = authorization.ToolId == "fs.create_folder";
+        var expectsDirectory = authorization.ToolId is "fs.create_folder" or "flutter.install_sdk";
         if (!observed.Exists)
             mismatches.Add("target is absent");
         if (observed.IsDirectory != expectsDirectory)

@@ -468,6 +468,19 @@ public sealed class AuthorizationService : IAuthorizationVerifier
                 if (args.TryGetValue("app_id", out var aid)) expected["app_id"] = aid;
                 expected["running"] = true;
                 break;
+            case "flutter.install_sdk":
+                expected["exists"] = true;
+                expected["path"] = GetFlutterInstallPath();
+                if (args.TryGetValue("version", out var flutterVersion))
+                    expected["version"] = flutterVersion;
+                if (args.TryGetValue("sha256", out var flutterHash))
+                    expected["sha256"] = flutterHash;
+                break;
+            case "flutter.add_user_path":
+                if (args.TryGetValue("path", out var flutterBinPath))
+                    expected["path"] = flutterBinPath;
+                expected["present"] = true;
+                break;
             case "task.schedule_reminder":
                 if (args.TryGetValue("time_iso", out var time)) expected["time_iso"] = time;
                 expected["scheduled"] = true;
@@ -514,10 +527,26 @@ public sealed class AuthorizationService : IAuthorizationVerifier
         return expected;
     }
 
+    private static string GetFlutterInstallPath()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+            throw new InvalidOperationException("The current user's Local AppData directory could not be resolved.");
+        return Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools", "flutter"));
+    }
+
     private static List<string> DeriveAllowedEffects(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (toolId.Equals("browser.search", StringComparison.OrdinalIgnoreCase))
+        if (toolId.Equals("flutter.install_sdk", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add($"create:{GetFlutterInstallPath()}");
+        }
+        else if (toolId.Equals("flutter.add_user_path", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add("update:user-path");
+        }
+        else if (toolId.Equals("browser.search", StringComparison.OrdinalIgnoreCase))
         {
             list.Add("browser:search");
         }
@@ -541,7 +570,15 @@ public sealed class AuthorizationService : IAuthorizationVerifier
     private static List<string> DeriveWatchScopes(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (args.TryGetValue("path", out var p) && p != null)
+        if (toolId.Equals("flutter.install_sdk", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add(GetFlutterInstallPath());
+        }
+        else if (toolId.Equals("flutter.add_user_path", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add(GetFlutterInstallPath());
+        }
+        else if (args.TryGetValue("path", out var p) && p != null)
         {
             var path = p.ToString()!;
             var scope = toolId.Equals("fs.create_file", StringComparison.OrdinalIgnoreCase)

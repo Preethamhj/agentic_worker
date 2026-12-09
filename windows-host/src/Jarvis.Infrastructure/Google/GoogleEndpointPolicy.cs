@@ -23,7 +23,11 @@ public sealed class GoogleEndpointPolicy
                 "/drive/v3"
             ],
             ["gmail.googleapis.com"] = ["/gmail/v1"],
-            ["meet.googleapis.com"] = ["/v2"]
+            ["meet.googleapis.com"] = ["/v2"],
+            ["storage.googleapis.com"] =
+            [
+                "/flutter_infra_release/releases/stable/windows"
+            ]
         };
 
     /// <summary>Creates a network policy. External access is disabled unless explicitly enabled.</summary>

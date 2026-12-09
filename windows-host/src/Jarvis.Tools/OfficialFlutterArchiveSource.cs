@@ -15,6 +15,13 @@ public sealed class OfficialFlutterArchiveSource : IFlutterArchiveSource
         Timeout = Timeout.InfiniteTimeSpan
     };
 
+    private readonly IFlutterDownloadPolicy _downloadPolicy;
+
+    public OfficialFlutterArchiveSource(IFlutterDownloadPolicy? downloadPolicy = null)
+    {
+        _downloadPolicy = downloadPolicy ?? new DenyFlutterDownloadPolicy();
+    }
+
     public async Task DownloadAsync(
         Uri archiveUri,
         string destinationPath,
@@ -24,6 +31,8 @@ public sealed class OfficialFlutterArchiveSource : IFlutterArchiveSource
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         cancellationToken.ThrowIfCancellationRequested();
         ValidateUri(archiveUri);
+        if (!_downloadPolicy.IsAllowed(archiveUri))
+            throw new InvalidOperationException("Flutter archive downloads are disabled by the controlled network policy.");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, archiveUri);
         using var response = await Client.SendAsync(
@@ -79,4 +88,9 @@ public sealed class OfficialFlutterArchiveSource : IFlutterArchiveSource
             throw new InvalidOperationException("Only the official Flutter stable Windows archive URL is permitted.");
         }
     }
+}
+
+internal sealed class DenyFlutterDownloadPolicy : IFlutterDownloadPolicy
+{
+    public bool IsAllowed(Uri archiveUri) => false;
 }
