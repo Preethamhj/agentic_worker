@@ -3,6 +3,10 @@
 Updated 2026-12-04. Local `master` contains merge `8f86c7d` of `ui-redesign` at `029e5fa` with the previous `origin/master` at `105eb3d`; the merge tree exactly matched `ui-redesign` before this status update. Publishing and CI for the updated `master` are not yet verified. The latest recorded CI evidence remains run 126 for `release-prep`.
 The `eval-paper-v1` tag remains frozen at `7b5b7e88de868e22c1e8f04d4f5de178bb807c66`. No tags were created, moved, or deleted.
 
+## Single-agent benchmark baseline
+
+On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark-single-agent.ps1` with the 30-prompt matrix at `scripts/single-agent-benchmark-prompts.json`. The protocol and initial live-pilot summary are in `docs/research/SINGLE-AGENT-BASELINE.md`. One warm-model repetition passed 25/30 prompt expectations; median `/v1/plan` latency was 1.360 seconds, mean 6.377 seconds, and p95 24.367 seconds. This pilot is not a statistically stable effectiveness claim and does not include approval, execution, verification, reporting, or UI latency. Full gate and CI for this benchmark change are not checked.
+
 ## Latest verified gate
 
 `scripts/check-all.ps1`: **passed**, ending with `ALL CHECKS PASSED SUCCESSFULLY!`; .NET SDK reported by the gate: `10.0.300`.
