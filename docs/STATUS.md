@@ -7,6 +7,17 @@ The `eval-paper-v1` tag remains frozen at `7b5b7e88de868e22c1e8f04d4f5de178bb807
 
 On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark-single-agent.ps1` with the 30-prompt matrix at `scripts/single-agent-benchmark-prompts.json`. The protocol and initial live-pilot summary are in `docs/research/SINGLE-AGENT-BASELINE.md`. One warm-model repetition passed 25/30 prompt expectations; median `/v1/plan` latency was 1.360 seconds, mean 6.377 seconds, and p95 24.367 seconds. This pilot is not a statistically stable effectiveness claim and does not include approval, execution, verification, reporting, or UI latency. Full gate and CI for this benchmark change are not checked.
 
+## 2026-12-09 test continuation
+
+- Benchmark dry-run and prompt-matrix validation passed.
+- Evaluation Python tests: 12 passed.
+- AI-server Python tests: 170 passed, 30 live-model tests skipped, 5 dependency deprecation warnings.
+- AI-server strict mypy: 30 source files passed.
+- Python Ruff passed for `ai-server/src`, `ai-server/tests`, and `eval`.
+- Non-RealScheduler .NET tests: Architecture 10, Contracts 47, Core 75, E2E 207 passed with 2 live tests skipped, but the E2E project had 2 failures for F7/F8 search fault cases. Safety 132, Tools 11, Verification 122, and UI 154 passed. The F7/F8 failures are the already-recorded result-integrity finding; no verifier or test was weakened.
+- `dotnet format --verify-no-changes --no-restore` reported existing whitespace violations in `Jarvis.Tools/TaskScheduleReminderExecutor.cs` and `Jarvis.UI/BrowserWorkspace.xaml.cs`; they were not changed during this session.
+- CI: not checked.
+
 ## Latest verified gate
 
 `scripts/check-all.ps1`: **passed**, ending with `ALL CHECKS PASSED SUCCESSFULLY!`; .NET SDK reported by the gate: `10.0.300`.
