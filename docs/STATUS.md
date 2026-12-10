@@ -24,6 +24,8 @@ On 2026-12-09, [ADR-0020](architecture/adr/ADR-0020-typed-cli-operation-framewor
 - Verification tests passed 133, with 2 real-scheduler tests skipped.
 - The focused Flutter planner test passed.
 - Live archive download, disk installation, PATH mutation, and new-shell `flutter` discovery were not run.
+- 2026-12-10 timeout diagnosis: the live pinned archive was reachable and reported a 1,869,410,092-byte payload. `ExecutionQueue` used a hard-coded 60-second default for every step, although `timeouts.step_execution_seconds` was not wired. Flutter installation now receives a bounded 15-minute step timeout; other steps retain the one-minute default.
+- The timeout fix passed 2 focused Core timeout tests and 2 fixed-folder Tools tests. A live 1.869-GB download was not started because it would create a large temporary artifact and may exceed repository test limits.
 
 ## 2026-12-09 test continuation
 

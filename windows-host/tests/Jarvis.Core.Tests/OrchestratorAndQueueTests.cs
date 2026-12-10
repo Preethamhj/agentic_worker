@@ -168,6 +168,15 @@ public class OrchestratorAndQueueTests
     }
 
     [Fact]
+    public void ResolveStepTimeout_Uses_15_Minutes_For_Flutter_And_One_Minute_Otherwise()
+    {
+        TaskOrchestrator.ResolveStepTimeout("flutter.install_sdk")
+            .Should().Be(TimeSpan.FromMinutes(15));
+        TaskOrchestrator.ResolveStepTimeout("fs.create_file")
+            .Should().Be(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
     public async Task ExecutionQueue_Throws_TimeoutException_On_Step_Timeout()
     {
         await using var queue = new ExecutionQueue();

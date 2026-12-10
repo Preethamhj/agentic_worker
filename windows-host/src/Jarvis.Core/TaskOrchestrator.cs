@@ -20,6 +20,9 @@ public sealed record TaskOrchestratorResult(
 /// </summary>
 public sealed class TaskOrchestrator
 {
+    private static readonly TimeSpan DefaultStepTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan FlutterInstallStepTimeout = TimeSpan.FromMinutes(15);
+
     private readonly IPlanner _planner;
     private readonly ISafetyGate _safetyGate;
     private readonly IApprovalHandler _approvalHandler;
@@ -50,6 +53,18 @@ public sealed class TaskOrchestrator
         _escalationHandler = escalationHandler;
         _auditStore = auditStore;
         _clock = clock ?? SystemClock.Instance;
+    }
+
+    /// <summary>
+    /// Resolves the execution timeout for a registered tool. Large package operations
+    /// receive a bounded longer window; ordinary operations remain at one minute.
+    /// </summary>
+    public static TimeSpan ResolveStepTimeout(string toolId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(toolId);
+        return string.Equals(toolId, "flutter.install_sdk", StringComparison.OrdinalIgnoreCase)
+            ? FlutterInstallStepTimeout
+            : DefaultStepTimeout;
     }
 
     public async Task<TaskOrchestratorResult> RunTaskAsync(
@@ -198,6 +213,7 @@ public sealed class TaskOrchestrator
                             executionCompletedAt = _clock.UtcNow;
                         }
                     },
+                    stepTimeout: ResolveStepTimeout(step.ToolCall.ToolId),
                     cancellationToken: cancellationToken
                 ).ConfigureAwait(false);
 

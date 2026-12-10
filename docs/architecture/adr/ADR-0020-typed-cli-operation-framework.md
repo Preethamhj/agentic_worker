@@ -32,6 +32,7 @@ The goal is to support a small set of useful system setup operations without giv
 8. `flutter.install_sdk` is verified independently by the installed directory, launcher, version file, hash state, and side-effect scope.
 9. `flutter.add_user_path` is verified independently from the HKCU environment value and is not considered successful until the exact approved directory is present and no duplicate entry remains.
 10. Package-manager operations such as winget install/remove will use separate typed tools after the Flutter slice is verified. They will not expose raw arguments, elevation flags, or arbitrary package sources.
+11. The Flutter SDK install step has a bounded 15-minute execution deadline. Ordinary steps retain the existing one-minute execution default. Archive download, extraction, and hash verification must all complete inside that deadline.
 
 ## Consequences
 
