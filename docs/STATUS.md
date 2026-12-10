@@ -9,7 +9,7 @@ On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark
 
 ## Typed CLI operation design
 
-On 2026-12-09, [ADR-0020](architecture/adr/ADR-0020-typed-cli-operation-framework.md) was proposed to define the next implementation boundary. It requires typed registry tools instead of model-generated shell commands, with Flutter SDK install and current-user PATH setup as the first concrete slice. The existing Flutter executors remain unwired; package/network and independent PATH verification work are not complete.
+On 2026-12-09, [ADR-0020](architecture/adr/ADR-0020-typed-cli-operation-framework.md) was proposed to define the next implementation boundary. It requires typed registry tools instead of model-generated shell commands, with Flutter SDK install and fixed-folder current-user PATH setup as the first concrete slice. The Flutter executors are wired to the composition host and reject alternate install/PATH targets. Independent Flutter and HKCU PATH evidence are implemented; live archive download and desktop PATH discovery remain owner-verified work.
 
 ## 2026-12-09 typed Flutter slice
 

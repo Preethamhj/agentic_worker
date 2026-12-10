@@ -1,6 +1,6 @@
 # ADR-0020: Typed CLI and Package-Operation Framework
 
-Status: Proposed (2026-12-09)
+Status: Accepted (2026-12-09)
 
 ## Context
 

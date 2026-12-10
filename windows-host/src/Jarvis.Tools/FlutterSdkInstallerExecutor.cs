@@ -123,12 +123,17 @@ public sealed class FlutterSdkInstallerExecutor : IToolExecutor
         error = string.Empty;
         uri = new Uri("https://invalid.invalid");
 
+        if (!string.Equals(
+            ReadString(authorization.CanonicalArgs, "install_path"),
+            InstallPathArgument,
+            StringComparison.Ordinal))
+        {
+            error = "Signed Flutter installation path is not the fixed current-user target.";
+            return false;
+        }
+
         if (!VersionPattern.IsMatch(version)
-            || !HashPattern.IsMatch(sha256)
-            || !string.Equals(
-                ReadString(authorization.CanonicalArgs, "install_path"),
-                InstallPathArgument,
-                StringComparison.Ordinal))
+            || !HashPattern.IsMatch(sha256))
         {
             error = "Signed Flutter release arguments are invalid.";
             return false;

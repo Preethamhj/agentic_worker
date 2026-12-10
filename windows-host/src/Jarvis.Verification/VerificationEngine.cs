@@ -397,6 +397,11 @@ public sealed class VerificationEngine : IVerifier
         StepToken token,
         CancellationToken cancellationToken)
     {
+        if (authorization.ToolId == "flutter.install_sdk")
+        {
+            return CollectFlutterInstallEvidence(authorization, cancellationToken);
+        }
+
         if (authorization.ToolId is "fs.create_file" or "fs.create_folder")
         {
             var observedFile = _fileCollector.Collect(
@@ -435,6 +440,74 @@ public sealed class VerificationEngine : IVerifier
             "flutter.add_user_path" => CollectFlutterUserPathEvidence(authorization, cancellationToken),
             _ => throw new ArgumentException($"Unsupported verification tool '{authorization.ToolId}'.", nameof(authorization))
         };
+    }
+
+    private static IndependentEvidenceObservation CollectFlutterInstallEvidence(
+        AuthorizationRecordDto authorization,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var installPath = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools", "flutter"));
+
+        if (!authorization.CanonicalArgs.TryGetValue("version", out var versionValue)
+            || versionValue is not string signedVersion
+            || !authorization.CanonicalArgs.TryGetValue("install_path", out var installArg)
+            || installArg is not string signedInstallArg
+            || !string.Equals(
+                signedInstallArg,
+                "%LOCALAPPDATA%\\Jarvis\\Tools\\flutter",
+                StringComparison.Ordinal))
+        {
+            return new IndependentEvidenceObservation(
+                "flutter_install",
+                nameof(FileEvidenceCollector),
+                new Dictionary<string, object?>
+                {
+                    ["exists"] = false,
+                    ["fixed_path"] = installPath
+                },
+                false,
+                "The signed Flutter install arguments do not specify the fixed Jarvis SDK directory.");
+        }
+
+        var flutterBat = Path.Combine(installPath, "bin", "flutter.bat");
+        var dartBat = Path.Combine(installPath, "bin", "dart.bat");
+        var versionFile = Path.Combine(installPath, "version");
+        var exists = Directory.Exists(installPath)
+            && File.Exists(flutterBat)
+            && File.Exists(dartBat)
+            && File.Exists(versionFile);
+        var reparsePoint = false;
+        if (Directory.Exists(installPath))
+        {
+            reparsePoint = (File.GetAttributes(installPath) & FileAttributes.ReparsePoint) != 0;
+        }
+
+        var observedVersion = exists
+            ? File.ReadAllText(versionFile).Trim()
+            : null;
+        var match = exists
+            && !reparsePoint
+            && string.Equals(observedVersion, signedVersion, StringComparison.Ordinal);
+
+        return new IndependentEvidenceObservation(
+            "flutter_install",
+            nameof(FileEvidenceCollector),
+            new Dictionary<string, object?>
+            {
+                ["path"] = installPath,
+                ["exists"] = exists,
+                ["is_reparse_point"] = reparsePoint,
+                ["flutter_bat_exists"] = File.Exists(flutterBat),
+                ["dart_bat_exists"] = File.Exists(dartBat),
+                ["version_file_exists"] = File.Exists(versionFile),
+                ["observed_version"] = observedVersion
+            },
+            match,
+            match
+                ? $"The fixed Flutter SDK directory contains the signed version {signedVersion}."
+                : "The fixed Flutter SDK directory or signed version content does not match.");
     }
 
     private static IndependentEvidenceObservation CollectFlutterUserPathEvidence(

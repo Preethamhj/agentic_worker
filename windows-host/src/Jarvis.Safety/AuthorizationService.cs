@@ -572,7 +572,7 @@ public sealed class AuthorizationService : IAuthorizationVerifier
         var list = new List<string>();
         if (toolId.Equals("flutter.install_sdk", StringComparison.OrdinalIgnoreCase))
         {
-            list.Add(GetFlutterInstallPath());
+            list.Add(Path.GetDirectoryName(GetFlutterInstallPath()) ?? GetFlutterInstallPath());
         }
         else if (toolId.Equals("flutter.add_user_path", StringComparison.OrdinalIgnoreCase))
         {

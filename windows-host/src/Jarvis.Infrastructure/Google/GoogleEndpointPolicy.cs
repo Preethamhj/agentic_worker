@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Jarvis.Infrastructure.Google;
 
@@ -234,6 +235,14 @@ public sealed class GoogleEndpointPolicy
             (host == "meet.googleapis.com" && !MeetEnabled))
         {
             return false;
+        }
+
+        if (host == "storage.googleapis.com")
+        {
+            return Regex.IsMatch(
+                path,
+                @"\A/flutter_infra_release/releases/stable/windows/flutter_windows_\d+\.\d+\.\d+-stable\.zip\z",
+                RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         }
 
         return prefixes.Any(prefix =>

@@ -35,6 +35,73 @@ public class ExecutorTests
         _authService = new AuthorizationService(keyStore, SystemClock.Instance, _auditStore);
     }
 
+    private sealed class RefuseDownloadArchiveSource : IFlutterArchiveSource
+    {
+        public Task DownloadAsync(Uri archiveUri, string destinationPath, CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("Archive download should not be reached.");
+        }
+    }
+
+    private sealed class RecordingUserPathStore : IUserPathStore
+    {
+        public string? UserPath { get; private set; }
+        public int Writes { get; private set; }
+        public string? ReadUserPath() => UserPath;
+        public void WriteUserPath(string value)
+        {
+            UserPath = value;
+            Writes++;
+        }
+    }
+
+    [Fact]
+    public async Task Flutter_Sdk_Installer_Rejects_Alternate_Signed_Install_Path()
+    {
+        var executor = new FlutterSdkInstallerExecutor(
+            _authService,
+            new RefuseDownloadArchiveSource());
+        var record = _authService.IssueAuthorization(
+            "task-flutter-fixed",
+            "step-flutter-fixed",
+            "flutter.install_sdk",
+            new Dictionary<string, object?>
+            {
+                ["version"] = "3.50.1",
+                ["archive_url"] = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.1-stable.zip",
+                ["sha256"] = "33c1e3d4dd08f1136ddb9c7976cfd2b0ab20296f1565b78ba176a4cbb4e140eb",
+                ["install_path"] = @"C:\alternate-flutter"
+            });
+        var auth = _authService.Consume(record, record.StepId);
+
+        var receipt = await executor.ExecuteAsync(auth);
+
+        receipt.ReportedSuccess.Should().BeFalse();
+        receipt.Stderr.Should().Contain("fixed current-user target");
+    }
+
+    [Fact]
+    public async Task Flutter_Add_User_Path_Rejects_Alternate_Signed_Path()
+    {
+        var store = new RecordingUserPathStore();
+        var executor = new FlutterAddUserPathExecutor(_authService, store);
+        var record = _authService.IssueAuthorization(
+            "task-flutter-path",
+            "step-flutter-path",
+            "flutter.add_user_path",
+            new Dictionary<string, object?>
+            {
+                ["path"] = @"C:\alternate\flutter\bin"
+            });
+        var auth = _authService.Consume(record, record.StepId);
+
+        var receipt = await executor.ExecuteAsync(auth);
+
+        receipt.ReportedSuccess.Should().BeFalse();
+        receipt.Stderr.Should().Contain("fixed Flutter SDK bin directory");
+        store.Writes.Should().Be(0);
+    }
+
     [Fact]
     public async Task CreateFileExecutor_Writes_Temp_File_Then_Moves_Without_Overwrite()
     {
