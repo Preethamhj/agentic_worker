@@ -47,6 +47,27 @@ public record BrowserPageContextDto(
 );
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record SetupProcedureRequestDto(
+    [property: JsonPropertyName("schema_version")] int SchemaVersion,
+    [property: JsonPropertyName("session_id")] string SessionId,
+    [property: JsonPropertyName("package_id")] string PackageId,
+    [property: JsonPropertyName("instruction")] string Instruction,
+    [property: JsonPropertyName("procedure_projection")] string ProcedureProjection);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record SetupProcedureStepDto(
+    [property: JsonPropertyName("operation_id")] string OperationId,
+    [property: JsonPropertyName("reason")] string Reason);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record SetupProcedureResponseDto(
+    [property: JsonPropertyName("schema_version")] int SchemaVersion,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("package_id")] string? PackageId,
+    [property: JsonPropertyName("steps")] IReadOnlyList<SetupProcedureStepDto> Steps,
+    [property: JsonPropertyName("message")] string Message);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public record BrowserPlanRequestDto(
     [property: JsonPropertyName("schema_version")] int SchemaVersion,
     [property: JsonPropertyName("session_id")] string SessionId,

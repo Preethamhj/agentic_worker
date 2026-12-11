@@ -153,6 +153,9 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                 pathPolicy: pathPolicy,
                 auditStore: auditStore);
             var reminderDataStore = new ReminderDataFileStore(reminderLocation);
+            var packageCatalog = SetupPackageCatalog.FromFile(
+                Path.Combine(configDirectory, "packages.catalog.json"));
+            var setupLocationProvider = new CurrentUserSetupPackageLocationProvider();
             var executors = new IToolExecutor[]
             {
                 new CreateFileExecutor(pathPolicy, authorizationService),
@@ -162,7 +165,20 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                 new TaskScheduleReminderExecutor(
                     authorizationService,
                     new WindowsReminderTaskScheduler(),
-                    dataFileStore: reminderDataStore)
+                    dataFileStore: reminderDataStore),
+                new SetupPackageInstallerExecutor(
+                    authorizationService,
+                    packageCatalog,
+                    new CatalogSetupArchiveSource(packageCatalog),
+                    setupLocationProvider),
+                new SetupUserPathExecutor(
+                    authorizationService,
+                    packageCatalog,
+                    new WindowsUserPathStore(),
+                    setupLocationProvider),
+                new SetupVerifyInstallExecutor(
+                    packageCatalog,
+                    setupLocationProvider)
             };
             var stepExecutor = new AuthorizedStepExecutor(authorizationService, executors, toolPolicy);
             var sessionId = $"session-{Guid.NewGuid():N}"[..12];
@@ -251,6 +267,21 @@ internal sealed class JarvisSession(
         ObjectDisposedException.ThrowIf(_disposed, this);
         return apiClient.PlanBrowserActionAsync(
             new BrowserPlanRequestDto(1, sessionId, instruction, page),
+            cancellationToken: cancellationToken);
+    }
+
+    public Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(
+        string packageId,
+        string instruction,
+        string procedureProjection,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(instruction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(procedureProjection);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return apiClient.PlanSetupProcedureAsync(
+            new SetupProcedureRequestDto(1, sessionId, packageId, instruction, procedureProjection),
             cancellationToken: cancellationToken);
     }
 

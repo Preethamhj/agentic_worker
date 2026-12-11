@@ -157,6 +157,63 @@
       }
     },
     {
+      "tool_id": "setup.install_archive",
+      "version": "1.0",
+      "risk": "high",
+      "enabled": true,
+      "description": "Download and install one catalog-approved package archive inside the Jarvis Tools root",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "package_id": {"type": "string", "pattern": "^[-a-z0-9_]{1,64}$"},
+          "archive_url": {"type": "string", "format": "uri"},
+          "archive_sha256": {"type": "string", "pattern": "^([0-9a-fA-F]{64})$"},
+          "install_path": {"type": "string", "pattern": "^%LOCALAPPDATA%\\\\Jarvis\\\\Tools\\\\[-a-z0-9_]{1,64}$"}
+        },
+        "required": ["package_id", "archive_url", "archive_sha256", "install_path"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": [
+          {"type": "dir_exists", "params": {"path_arg": "install_path"}}
+        ]
+      }
+    },
+    {
+      "tool_id": "setup.add_user_path",
+      "version": "1.0",
+      "risk": "high",
+      "enabled": true,
+      "description": "Add one catalog-approved package bin directory to the current user's PATH",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "package_id": {"type": "string", "pattern": "^[-a-z0-9_]{1,64}$"},
+          "path": {"type": "string", "pattern": "^%LOCALAPPDATA%\\\\Jarvis\\\\Tools\\\\[-a-z0-9_]{1,64}\\\\bin$"}
+        },
+        "required": ["package_id", "path"],
+        "additionalProperties": false
+      },
+      "verification_template": {"checks": []}
+    },
+    {
+      "tool_id": "setup.verify_install",
+      "version": "1.0",
+      "risk": "medium",
+      "enabled": true,
+      "description": "Independently verify one catalog-approved package installation",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "package_id": {"type": "string", "pattern": "^[-a-z0-9_]{1,64}$"},
+          "install_path": {"type": "string", "pattern": "^%LOCALAPPDATA%\\\\Jarvis\\\\Tools\\\\[-a-z0-9_]{1,64}$"}
+        },
+        "required": ["package_id", "install_path"],
+        "additionalProperties": false
+      },
+      "verification_template": {"checks": []}
+    },
+    {
       "tool_id": "shell.run_powershell",
       "version": "1.0",
       "risk": "high",

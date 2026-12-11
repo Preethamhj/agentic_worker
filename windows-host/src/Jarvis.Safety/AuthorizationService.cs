@@ -468,6 +468,29 @@ public sealed class AuthorizationService : IAuthorizationVerifier
                 if (args.TryGetValue("app_id", out var aid)) expected["app_id"] = aid;
                 expected["running"] = true;
                 break;
+            case "setup.install_archive":
+                expected["exists"] = true;
+                if (args.TryGetValue("package_id", out var packageId))
+                    expected["package_id"] = packageId;
+                if (args.TryGetValue("install_path", out var setupInstallPath))
+                    expected["path"] = setupInstallPath;
+                if (args.TryGetValue("archive_sha256", out var setupHash))
+                    expected["sha256"] = setupHash;
+                break;
+            case "setup.add_user_path":
+                if (args.TryGetValue("package_id", out var setupPackageId))
+                    expected["package_id"] = setupPackageId;
+                if (args.TryGetValue("path", out var setupPath))
+                    expected["path"] = setupPath;
+                expected["present"] = true;
+                break;
+            case "setup.verify_install":
+                if (args.TryGetValue("package_id", out var verifyPackageId))
+                    expected["package_id"] = verifyPackageId;
+                if (args.TryGetValue("install_path", out var verifyPath))
+                    expected["path"] = verifyPath;
+                expected["exists"] = true;
+                break;
             case "task.schedule_reminder":
                 if (args.TryGetValue("time_iso", out var time)) expected["time_iso"] = time;
                 expected["scheduled"] = true;
@@ -514,10 +537,29 @@ public sealed class AuthorizationService : IAuthorizationVerifier
         return expected;
     }
 
+    private static string ExpandSetupPath(string signedPath)
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return signedPath.Replace(
+            "%LOCALAPPDATA%",
+            localAppData,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     private static List<string> DeriveAllowedEffects(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (toolId.Equals("browser.search", StringComparison.OrdinalIgnoreCase))
+        if (toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("install_path", out var setupInstallPath)
+            && setupInstallPath is not null)
+        {
+            list.Add($"create:{ExpandSetupPath(setupInstallPath.ToString()!)}");
+        }
+        else if (toolId.Equals("setup.add_user_path", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add("update:user-path");
+        }
+        else if (toolId.Equals("browser.search", StringComparison.OrdinalIgnoreCase))
         {
             list.Add("browser:search");
         }
@@ -541,7 +583,23 @@ public sealed class AuthorizationService : IAuthorizationVerifier
     private static List<string> DeriveWatchScopes(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (args.TryGetValue("path", out var p) && p != null)
+        if (toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("install_path", out var setupInstallPath)
+            && setupInstallPath is not null)
+        {
+            list.Add(ExpandSetupPath(setupInstallPath.ToString()!));
+        }
+        else if (toolId.Equals("setup.add_user_path", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add("HKCU\\Environment\\Path");
+        }
+        else if (toolId.Equals("setup.verify_install", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("install_path", out var verifyInstallPath)
+            && verifyInstallPath is not null)
+        {
+            list.Add(ExpandSetupPath(verifyInstallPath.ToString()!));
+        }
+        else if (args.TryGetValue("path", out var p) && p != null)
         {
             var path = p.ToString()!;
             var scope = toolId.Equals("fs.create_file", StringComparison.OrdinalIgnoreCase)

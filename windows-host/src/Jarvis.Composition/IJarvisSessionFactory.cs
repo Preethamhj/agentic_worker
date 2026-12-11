@@ -63,6 +63,13 @@ public interface IJarvisSession : IAsyncDisposable
         BrowserPageContextDto? page,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Converts an explicitly approved package procedure projection into typed catalog operations.</summary>
+    Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(
+        string packageId,
+        string instruction,
+        string procedureProjection,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Reads task audit events, including legacy combined safety rows.</summary>
     JarvisHistorySnapshot ReadHistory(string? taskId = null);
 }

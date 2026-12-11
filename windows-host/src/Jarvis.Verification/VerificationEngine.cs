@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Win32;
 using Jarvis.Contracts;
 using Jarvis.Infrastructure;
 
@@ -78,9 +79,10 @@ public sealed class VerificationEngine : IVerifier
     {
         ArgumentNullException.ThrowIfNull(authorization);
         cancellationToken.ThrowIfCancellationRequested();
-        var isFilesystemMutation = authorization.ToolId is "fs.create_file" or "fs.create_folder";
+        var isFilesystemMutation = authorization.ToolId is "fs.create_file" or "fs.create_folder" or "setup.install_archive";
+        var targetArgumentName = authorization.ToolId == "setup.install_archive" ? "install_path" : "path";
         var target = isFilesystemMutation
-            && authorization.CanonicalArgs.TryGetValue("path", out var path)
+            && authorization.CanonicalArgs.TryGetValue(targetArgumentName, out var path)
             && path is string targetPath
                 ? targetPath
                 : null;
@@ -390,12 +392,162 @@ public sealed class VerificationEngine : IVerifier
         return true;
     }
 
+    private static IndependentEvidenceObservation CollectSetupInstallEvidence(
+        AuthorizationRecordDto authorization,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!authorization.CanonicalArgs.TryGetValue("package_id", out var packageIdValue)
+            || packageIdValue is not string packageId
+            || !authorization.CanonicalArgs.TryGetValue("install_path", out var pathValue)
+            || pathValue is not string signedPath)
+        {
+            return new IndependentEvidenceObservation(
+                "dir_exists",
+                nameof(FileEvidenceCollector),
+                new Dictionary<string, object?> { ["exists"] = false },
+                false,
+                "Setup authorization is missing its package ID or fixed install path.");
+        }
+
+        var expectedArgument = $"%LOCALAPPDATA%\\Jarvis\\Tools\\{packageId}";
+        if (!string.Equals(signedPath, expectedArgument, StringComparison.Ordinal))
+        {
+            return new IndependentEvidenceObservation(
+                "dir_exists",
+                nameof(FileEvidenceCollector),
+                new Dictionary<string, object?> { ["exists"] = false },
+                false,
+                "Setup install path is not the fixed package root.");
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var root = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools"));
+        var installPath = Path.GetFullPath(Path.Combine(root, packageId));
+        var exists = Directory.Exists(installPath);
+        var reparse = exists && (File.GetAttributes(installPath) & FileAttributes.ReparsePoint) != 0;
+        var insideRoot = installPath.StartsWith(
+            Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
+        var match = exists && !reparse && insideRoot;
+
+        return new IndependentEvidenceObservation(
+            "dir_exists",
+            nameof(FileEvidenceCollector),
+            new Dictionary<string, object?>
+            {
+                ["path"] = installPath,
+                ["exists"] = exists,
+                ["is_reparse_point"] = reparse,
+                ["is_inside_allowed_root"] = insideRoot
+            },
+            match,
+            match
+                ? "Catalog package exists at the fixed Jarvis Tools root."
+                : "Catalog package directory is absent, reparse-point scoped, or outside the fixed root.");
+    }
+
+    private static IndependentEvidenceObservation CollectSetupUserPathEvidence(
+        AuthorizationRecordDto authorization,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows())
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false, ["supported"] = false },
+                false,
+                "Setup PATH evidence is supported only on Windows.");
+        }
+        if (!authorization.CanonicalArgs.TryGetValue("package_id", out var packageIdValue)
+            || packageIdValue is not string packageId
+            || !authorization.CanonicalArgs.TryGetValue("path", out var pathValue)
+            || pathValue is not string signedPath)
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false },
+                false,
+                "Setup PATH authorization is missing package ID or signed bin path.");
+        }
+
+        var expectedArgument = $"%LOCALAPPDATA%\\Jarvis\\Tools\\{packageId}\\bin";
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var expectedPath = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Tools", packageId, "bin"));
+        var entries = Array.Empty<string>();
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey("Environment", writable: false);
+            var userPath = key?.GetValue("Path", null) as string;
+            entries = string.IsNullOrWhiteSpace(userPath)
+                ? []
+                : userPath.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or System.Security.SecurityException)
+        {
+            return new IndependentEvidenceObservation(
+                "path_entry",
+                nameof(Registry),
+                new Dictionary<string, object?> { ["exists"] = false, ["error"] = exception.Message },
+                false,
+                "Could not independently read the HKCU Environment PATH.");
+        }
+
+        var matches = entries.Count(entry =>
+        {
+            try
+            {
+                var expanded = Environment.ExpandEnvironmentVariables(entry);
+                return string.Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(expanded)),
+                    Path.TrimEndingDirectorySeparator(expectedPath),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException
+                or IOException
+                or NotSupportedException)
+            {
+                return false;
+            }
+        });
+        var match = string.Equals(signedPath, expectedArgument, StringComparison.Ordinal) && matches == 1;
+        return new IndependentEvidenceObservation(
+            "path_entry",
+            nameof(Registry),
+            new Dictionary<string, object?>
+            {
+                ["exists"] = matches > 0,
+                ["matching_entries"] = matches,
+                ["expected_path"] = expectedPath
+            },
+            match,
+            match
+                ? "The fixed package bin directory appears exactly once in HKCU PATH."
+                : "HKCU PATH does not contain exactly one fixed package bin directory.");
+    }
+
     private IndependentEvidenceObservation CollectIndependentEvidence(
         AuthorizationRecordDto authorization,
         ExecutionObservation observation,
         StepToken token,
         CancellationToken cancellationToken)
     {
+        if (authorization.ToolId is "setup.install_archive" or "setup.verify_install")
+        {
+            return CollectSetupInstallEvidence(authorization, cancellationToken);
+        }
+        if (authorization.ToolId == "setup.add_user_path")
+        {
+            return CollectSetupUserPathEvidence(authorization, cancellationToken);
+        }
+
         if (authorization.ToolId is "fs.create_file" or "fs.create_folder")
         {
             var observedFile = _fileCollector.Collect(

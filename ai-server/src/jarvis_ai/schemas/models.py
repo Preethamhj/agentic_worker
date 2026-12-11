@@ -75,6 +75,44 @@ def _contains_url_or_credential(value: str) -> bool:
     )
 
 
+class SetupProcedureRequestModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = Field(default=1)
+    session_id: str = Field(min_length=1, max_length=80)
+    package_id: str = Field(pattern=r"^[-a-z0-9_]{1,64}$")
+    instruction: str = Field(min_length=1, max_length=1_000)
+    procedure_projection: str = Field(min_length=1, max_length=15_000)
+
+    @field_validator("instruction", "procedure_projection")
+    @classmethod
+    def reject_control_characters(cls, value: str) -> str:
+        if any(ord(character) < 32 and character not in "\t\n\r" for character in value):
+            raise ValueError("Procedure text must not contain control characters.")
+        return value
+
+
+class SetupProcedureStepModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: Literal[
+        "setup.install_archive",
+        "setup.add_user_path",
+        "setup.verify_install",
+    ]
+    reason: str = Field(min_length=1, max_length=240)
+
+
+class SetupProcedureResponseModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = Field(default=1)
+    status: Literal["plan", "clarify", "unsupported", "error"]
+    package_id: str | None = Field(default=None, pattern=r"^[-a-z0-9_]{1,64}$")
+    steps: list[SetupProcedureStepModel] = Field(default_factory=list, max_length=3)
+    message: str = Field(max_length=240)
+
+
 class BrowserPlanRequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

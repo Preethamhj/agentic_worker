@@ -1,6 +1,6 @@
 # ADR-0020: Web Procedure Discovery to Typed Operations
 
-Status: Proposed (2026-12-11)
+Status: Accepted for initial implementation (2026-12-11)
 
 ## Context
 

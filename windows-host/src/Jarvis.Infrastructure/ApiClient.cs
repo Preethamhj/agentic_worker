@@ -12,6 +12,7 @@ public interface IApiClient
     Task<BrowserResolveResponseDto> ResolveBrowserTargetAsync(BrowserResolveRequestDto request, string? traceId = null, CancellationToken cancellationToken = default);
     Task<BrowserSearchQueryResponseDto> PrepareBrowserSearchQueryAsync(BrowserResolveRequestDto request, string? traceId = null, CancellationToken cancellationToken = default);
     Task<BrowserPlanResponseDto> PlanBrowserActionAsync(BrowserPlanRequestDto request, string? traceId = null, CancellationToken cancellationToken = default);
+    Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(SetupProcedureRequestDto request, string? traceId = null, CancellationToken cancellationToken = default);
     Task<ReportResponseDto> SendReportAsync(ReportRequestDto report, string? traceId = null, CancellationToken cancellationToken = default);
     Task<bool> CheckHealthAsync(CancellationToken cancellationToken = default);
 }
@@ -291,6 +292,46 @@ public sealed class ApiClient : IApiClient
         {
             var timeout = new TimeoutException(
                 $"Browser planning timed out after {_planTimeout.TotalSeconds:F1}s.", exception);
+            throw new JarvisApiException(timeout.Message, innerException: timeout);
+        }
+    }
+
+    /// <summary>Converts an approved setup-procedure projection into typed catalog operations.</summary>
+    public async Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(
+        SetupProcedureRequestDto request,
+        string? traceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var trace = traceId ?? $"trace-{Guid.NewGuid():N}"[..12];
+        using var timeoutCts = new CancellationTokenSource(_planTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v1/setup/plan");
+        httpRequest.Headers.Add("X-Jarvis-Token", _token);
+        httpRequest.Headers.Add("X-Trace-Id", trace);
+        httpRequest.Content = JsonContent.Create(request, options: JsonOptions);
+
+        try
+        {
+            using var response = await _httpClient.SendAsync(httpRequest, linkedCts.Token).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                throw new JarvisApiException("Unauthorized: Invalid or missing token (401).", 401);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync(linkedCts.Token).ConfigureAwait(false);
+                throw new JarvisApiException(
+                    $"AI server returned {(int)response.StatusCode}: {errorBody}",
+                    (int)response.StatusCode);
+            }
+            var content = await response.Content.ReadAsStringAsync(linkedCts.Token).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<SetupProcedureResponseDto>(content, JsonOptions)
+                ?? throw new JarvisApiException("AI server returned an empty setup-procedure response.");
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            var timeout = new TimeoutException(
+                $"Setup procedure planning timed out after {_planTimeout.TotalSeconds:F1}s.",
+                exception);
             throw new JarvisApiException(timeout.Message, innerException: timeout);
         }
     }

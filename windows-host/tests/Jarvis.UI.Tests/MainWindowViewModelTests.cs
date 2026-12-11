@@ -281,6 +281,18 @@ public sealed class MainWindowViewModelTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new BrowserPlanResponseDto(1, "clarify", null, "Not supported in this fake."));
 
+        public Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(
+            string packageId,
+            string instruction,
+            string procedureProjection,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SetupProcedureResponseDto(
+                1,
+                "unsupported",
+                packageId,
+                [],
+                "Not supported in this fake."));
+
         public Task<BrowserSearchQueryResponseDto> PrepareBrowserSearchQueryAsync(
             string prompt,
             CancellationToken cancellationToken = default)

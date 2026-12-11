@@ -22,6 +22,21 @@ Package-specific Flutter setup implementation has been removed. [ADR-0020](archi
 - Core tests passed 75/75.
 - Browser discovery and typed setup-plan execution are not implemented yet; no arbitrary command or vendor procedure is currently executable.
 
+## 2026-12-11 package-neutral setup implementation
+
+- Added `config/packages.catalog.json` and strict Python/C# catalog loaders.
+- Added typed tools `setup.install_archive`, `setup.add_user_path`, and `setup.verify_install`.
+- Added authenticated `POST /v1/setup/plan`, which returns typed operation IDs and never returns shell text or arbitrary arguments.
+- Added C# setup catalog, archive, PATH, verification, DTO, API-client, and shared-session plumbing.
+- Package catalog is currently empty; no package can be installed until a reviewed catalog entry and independent package tests exist.
+- Release solution build passed with 0 warnings and 0 errors.
+- Setup and planning Python tests passed 30 tests.
+- Tools tests passed 16/16.
+- Safety tests passed 132/132.
+- UI tests passed 154/154.
+- Verification suite: 132 passed, 2 real-scheduler tests skipped, 1 environment-specific Notepad resolution test failed.
+- Live WebView2 procedure discovery, catalog management UI, real download, archive extraction, and desktop PATH mutation are not implemented or verified.
+
 ## 2026-12-09 test continuation
 
 - Benchmark dry-run and prompt-matrix validation passed.

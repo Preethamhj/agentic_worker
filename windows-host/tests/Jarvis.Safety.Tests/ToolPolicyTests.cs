@@ -309,6 +309,9 @@ public class ToolPolicyTests
     [InlineData("fs.create_file", "medium")]
     [InlineData("app.launch", "medium")]
     [InlineData("task.schedule_reminder", "medium")]
+    [InlineData("setup.install_archive", "high")]
+    [InlineData("setup.add_user_path", "high")]
+    [InlineData("setup.verify_install", "medium")]
     [InlineData("shell.run_powershell", "high")]
     public void GetPolicyRisk_Returns_Correct_Registered_Risk(string toolId, string expectedRisk)
     {
