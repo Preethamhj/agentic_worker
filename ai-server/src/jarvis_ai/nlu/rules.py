@@ -112,20 +112,6 @@ def parse_rules_fast_path(text: str) -> IntentModel | None:
             source="rules",
         )
 
-    if re.search(r"\b(?:install|set\s+up|setup|configure)\b.*\bflutter(?:\s+sdk)?\b", norm_lower):
-        return IntentModel(
-            intent_id=intent_id,
-            kind="command",
-            action="setup.flutter",
-            confidence=1.0,
-            entities={},
-            risk=RiskModel(
-                level="high",
-                reasons=["Installs the Flutter SDK and changes the current user's PATH."],
-            ),
-            source="rules",
-        )
-
     # Rule 4: app.launch
     m_app = re.search(
         r"(?:open\s+app|launch\s+app|launch|open)\s+(notepad|calc|calculator|mspaint|paint)",

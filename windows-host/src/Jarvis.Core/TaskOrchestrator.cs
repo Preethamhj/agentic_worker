@@ -21,7 +21,6 @@ public sealed record TaskOrchestratorResult(
 public sealed class TaskOrchestrator
 {
     private static readonly TimeSpan DefaultStepTimeout = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan FlutterInstallStepTimeout = TimeSpan.FromMinutes(15);
 
     private readonly IPlanner _planner;
     private readonly ISafetyGate _safetyGate;
@@ -62,9 +61,7 @@ public sealed class TaskOrchestrator
     public static TimeSpan ResolveStepTimeout(string toolId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolId);
-        return string.Equals(toolId, "flutter.install_sdk", StringComparison.OrdinalIgnoreCase)
-            ? FlutterInstallStepTimeout
-            : DefaultStepTimeout;
+        return DefaultStepTimeout;
     }
 
     public async Task<TaskOrchestratorResult> RunTaskAsync(

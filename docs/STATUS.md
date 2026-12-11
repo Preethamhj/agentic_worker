@@ -7,25 +7,20 @@ The `eval-paper-v1` tag remains frozen at `7b5b7e88de868e22c1e8f04d4f5de178bb807
 
 On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark-single-agent.ps1` with the 30-prompt matrix at `scripts/single-agent-benchmark-prompts.json`. The protocol and initial live-pilot summary are in `docs/research/SINGLE-AGENT-BASELINE.md`. One warm-model repetition passed 25/30 prompt expectations; median `/v1/plan` latency was 1.360 seconds, mean 6.377 seconds, and p95 24.367 seconds. This pilot is not a statistically stable effectiveness claim and does not include approval, execution, verification, reporting, or UI latency. Full gate and CI for this benchmark change are not checked.
 
-## Typed CLI operation design
+## Web procedure framework
 
-On 2026-12-09, [ADR-0020](architecture/adr/ADR-0020-typed-cli-operation-framework.md) was proposed to define the next implementation boundary. It requires typed registry tools instead of model-generated shell commands, with Flutter SDK install and fixed-folder current-user PATH setup as the first concrete slice. The Flutter executors are wired to the composition host and reject alternate install/PATH targets. Independent Flutter and HKCU PATH evidence are implemented; live archive download and desktop PATH discovery remain owner-verified work.
+Package-specific Flutter setup implementation has been removed. [ADR-0020](architecture/adr/ADR-0020-web-procedure-to-typed-operations.md) now proposes a package-neutral design: official web procedures are reviewed through the browser, converted into validated typed operations, constrained beneath the current user's Jarvis Tools root, approved and signed step by step, and independently verified. Raw model-generated commands remain forbidden.
 
-## 2026-12-09 typed Flutter slice
+## 2026-12-11 package-specific setup removal
 
-- The Flutter installers are now registered in the shared composition host.
-- Flutter archive download requires an enabled controlled Google/network policy and remains an explicit signed approval.
-- Signed authorizations now derive fixed resolved Flutter install targets and fixed HKCU PATH expectations.
-- Independent verification now supports `flutter.install_sdk` directory evidence and `flutter.add_user_path` HKCU PATH evidence.
-- `flutter.add_user_path` verification requires exactly one matching fixed bin entry.
-- Build passed with 0 warnings and 0 errors.
-- Safety tests passed 136/136.
-- Tools tests passed 11/11.
-- Verification tests passed 133, with 2 real-scheduler tests skipped.
-- The focused Flutter planner test passed.
-- Live archive download, disk installation, PATH mutation, and new-shell `flutter` discovery were not run.
-- 2026-12-10 timeout diagnosis: the live pinned archive was reachable and reported a 1,869,410,092-byte payload. `ExecutionQueue` used a hard-coded 60-second default for every step, although `timeouts.step_execution_seconds` was not wired. Flutter installation now receives a bounded 15-minute step timeout; other steps retain the one-minute default.
-- The timeout fix passed 2 focused Core timeout tests and 2 fixed-folder Tools tests. A live 1.869-GB download was not started because it would create a large temporary artifact and may exceed repository test limits.
+- Removed Flutter-specific registry entries, Python rules/decomposer code, planner test, executor classes, download policy, Flutter authorization/verifier branches, timeout special case, and network allowlist exception.
+- Removed the package-specific network and test references.
+- The active C# and Python sources contain no Flutter or Flutter-SDK implementation symbols.
+- Release solution build passed with 0 warnings and 0 errors.
+- NLU rule tests passed 13/13.
+- Planner error tests passed 12/12.
+- Core tests passed 75/75.
+- Browser discovery and typed setup-plan execution are not implemented yet; no arbitrary command or vendor procedure is currently executable.
 
 ## 2026-12-09 test continuation
 

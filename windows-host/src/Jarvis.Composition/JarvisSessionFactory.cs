@@ -162,16 +162,7 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                 new TaskScheduleReminderExecutor(
                     authorizationService,
                     new WindowsReminderTaskScheduler(),
-                    dataFileStore: reminderDataStore),
-                new FlutterSdkInstallerExecutor(
-                    authorizationService,
-                    new OfficialFlutterArchiveSource(
-                        new GoogleFlutterDownloadPolicy(
-                            GoogleEndpointPolicy.FromSettingsFile(
-                                Path.Combine(configDirectory, "settings.json"))))),
-                new FlutterAddUserPathExecutor(
-                    authorizationService,
-                    new WindowsUserPathStore())
+                    dataFileStore: reminderDataStore)
             };
             var stepExecutor = new AuthorizedStepExecutor(authorizationService, executors, toolPolicy);
             var sessionId = $"session-{Guid.NewGuid():N}"[..12];
@@ -203,23 +194,6 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                 await serverProcess.DisposeAsync().ConfigureAwait(false);
             throw;
         }
-    }
-}
-
-internal sealed class GoogleFlutterDownloadPolicy(GoogleEndpointPolicy endpointPolicy) : IFlutterDownloadPolicy
-{
-    public bool IsAllowed(Uri archiveUri)
-    {
-        if (!endpointPolicy.Enabled
-            || !endpointPolicy.IsAllowed(archiveUri))
-            return false;
-
-        return archiveUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            && archiveUri.Port == 443
-            && string.Equals(archiveUri.Host, "storage.googleapis.com", StringComparison.OrdinalIgnoreCase)
-            && string.IsNullOrEmpty(archiveUri.UserInfo)
-            && string.IsNullOrEmpty(archiveUri.Query)
-            && string.IsNullOrEmpty(archiveUri.Fragment);
     }
 }
 

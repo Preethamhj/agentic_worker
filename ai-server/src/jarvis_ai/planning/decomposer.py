@@ -14,21 +14,6 @@ class Decomposer:
         if intent.action == "unsupported":
             return []
 
-        if intent.action == "setup.flutter":
-            return [
-                {
-                    "tool_id": "flutter.install_sdk",
-                    "args": self._fixed_args("flutter.install_sdk"),
-                    "description": "Install the official Flutter 3.50.1 stable SDK archive for the current user.",
-                },
-                {
-                    "tool_id": "flutter.add_user_path",
-                    "args": self._fixed_args("flutter.add_user_path"),
-                    "description": "Add Flutter's bin folder to the current user's PATH.",
-                    "depends_on": [1],
-                },
-            ]
-
         # Rules path is deterministic
         return [
             {

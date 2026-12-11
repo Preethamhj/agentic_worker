@@ -29,17 +29,6 @@ public sealed class GoogleNetworkPolicyTests
         Assert.True(EnabledPolicy.IsAllowedUrl(address));
     }
 
-    [Fact]
-    public void Flutter_archive_policy_is_exact_and_default_allowlist_only()
-    {
-        Assert.True(EnabledPolicy.IsAllowedUrl(
-            "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.1-stable.zip"));
-        Assert.False(EnabledPolicy.IsAllowedUrl(
-            "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_custom.zip"));
-        Assert.False(EnabledPolicy.IsAllowedUrl(
-            "https://storage.googleapis.com/other/flutter_windows_3.50.1-stable.zip"));
-    }
-
     [Theory]
     [InlineData("https://google.com/")]
     [InlineData("https://notgoogleapis.com/calendar/v3/events")]
