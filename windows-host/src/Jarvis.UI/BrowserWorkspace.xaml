@@ -89,6 +89,8 @@
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                             <Button x:Name="SetupCancelButton" DockPanel.Dock="Right" Content="Cancel" Padding="10,4"
                                     Margin="6,0,0,0" Click="SetupCancel_Click" IsEnabled="False" />
+                            <Button x:Name="SetupExecuteButton" DockPanel.Dock="Right" Content="Execute reviewed plan" Padding="10,4"
+                                    Margin="6,0,0,0" Click="SetupExecute_Click" IsEnabled="False" />
                             <Button x:Name="SetupSendButton" DockPanel.Dock="Right" Content="Review typed plan" Padding="10,4"
                                     Margin="6,0,0,0" Click="SetupSend_Click" />
                         </DockPanel>

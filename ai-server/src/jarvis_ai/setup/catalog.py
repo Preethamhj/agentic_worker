@@ -18,6 +18,7 @@ class SetupPackage:
     path_prefix: str
     install_launchers: tuple[str, ...]
     adds_user_path: bool
+    execution_enabled: bool
 
     @property
     def install_path_suffix(self) -> str:
@@ -81,7 +82,7 @@ class PackageCatalog:
             raise ValueError("Catalog archive SHA-256 must contain exactly 64 hex characters.")
 
         archive_root = cls._required_string(raw, "archive_root")
-        if archive_root in {".", ".."} or "/" in archive_root or "\\" in archive_root:
+        if archive_root in {".."} or "/" in archive_root or "\\" in archive_root:
             raise ValueError("Catalog archive_root must be a safe relative directory name.")
 
         launchers_raw = raw.get("install_launchers")
@@ -96,6 +97,9 @@ class PackageCatalog:
         adds_user_path = raw.get("adds_user_path")
         if not isinstance(adds_user_path, bool):
             raise ValueError("Catalog adds_user_path must be a boolean.")
+        execution_enabled = raw.get("execution_enabled")
+        if not isinstance(execution_enabled, bool):
+            raise ValueError("Catalog execution_enabled must be a boolean.")
 
         return SetupPackage(
             package_id=package_id,
@@ -108,6 +112,7 @@ class PackageCatalog:
             path_prefix=path_prefix,
             install_launchers=tuple(launchers),
             adds_user_path=adds_user_path,
+            execution_enabled=execution_enabled,
         )
 
     @staticmethod

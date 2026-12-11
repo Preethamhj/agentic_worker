@@ -1,4 +1,31 @@
 {
   "schema_version": 1,
-  "packages": []
+  "packages": [
+    {
+      "package_id": "python311",
+      "display_name": "Python 3.11.9 embeddable",
+      "version": "3.11.9",
+      "archive_url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+      "archive_sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b",
+      "archive_root": ".",
+      "host": "www.python.org",
+      "path_prefix": "/ftp/python/3.11.9/",
+      "install_launchers": ["python.exe"],
+      "adds_user_path": false,
+      "execution_enabled": false
+    },
+    {
+      "package_id": "flutter",
+      "display_name": "Flutter stable 3.50.3",
+      "version": "3.50.3",
+      "archive_url": "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.3-stable.zip",
+      "archive_sha256": "83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3",
+      "archive_root": "flutter",
+      "host": "storage.googleapis.com",
+      "path_prefix": "/flutter_infra_release/releases/stable/windows/",
+      "install_launchers": ["bin/flutter.bat", "bin/dart.bat"],
+      "adds_user_path": true,
+      "execution_enabled": true
+    }
+  ]
 }

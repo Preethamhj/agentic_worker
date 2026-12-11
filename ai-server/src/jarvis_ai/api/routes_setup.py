@@ -67,6 +67,12 @@ def plan_setup_procedure(request: SetupProcedureRequestModel) -> SetupProcedureR
             package_id=None,
             message="The requested package is not present in the approved package catalog.",
         )
+    if not package.execution_enabled:
+        return SetupProcedureResponseModel(
+            status="unsupported",
+            package_id=request.package_id,
+            message="This package is cataloged for procedure planning only; live download/execution is not network-approved.",
+        )
 
     prompt = (
         "Convert an explicitly approved software procedure into a bounded typed setup plan.\n"
@@ -87,6 +93,7 @@ def plan_setup_procedure(request: SetupProcedureRequestModel) -> SetupProcedureR
                 "path_prefix": package.path_prefix,
                 "install_launchers": list(package.install_launchers),
                 "adds_user_path": package.adds_user_path,
+                "execution_enabled": package.execution_enabled,
             },
             ensure_ascii=False,
             separators=(",", ":"),

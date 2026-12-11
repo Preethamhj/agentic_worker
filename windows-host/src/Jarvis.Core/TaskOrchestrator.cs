@@ -61,7 +61,9 @@ public sealed class TaskOrchestrator
     public static TimeSpan ResolveStepTimeout(string toolId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolId);
-        return DefaultStepTimeout;
+        return string.Equals(toolId, "setup.install_archive", StringComparison.OrdinalIgnoreCase)
+            ? TimeSpan.FromMinutes(20)
+            : DefaultStepTimeout;
     }
 
     public async Task<TaskOrchestratorResult> RunTaskAsync(

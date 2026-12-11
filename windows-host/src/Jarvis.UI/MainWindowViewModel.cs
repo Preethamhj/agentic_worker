@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using Jarvis.Browser.Core;
 using Jarvis.Composition;
+using Jarvis.Core;
 using Jarvis.Contracts;
 using Jarvis.Infrastructure;
 using Jarvis.Infrastructure.Google;
@@ -387,6 +388,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 [],
                 $"Could not plan the setup procedure: {exception.Message}");
         }
+    }
+
+    /// <summary>Executes a reviewed catalog package through the existing approval and verification path.</summary>
+    public async Task<TaskOrchestratorResult> ExecuteSetupPackageAsync(
+        string packageId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(packageId))
+            throw new ArgumentException("A catalog package ID is required.", nameof(packageId));
+        await using var session = await _sessionFactory.StartAsync(
+            _approvalHandler,
+            _escalationHandler,
+            cancellationToken);
+        return await session.RunTaskAsync(
+            $"install catalog package {packageId}",
+            cancellationToken);
     }
 
     private BrowserActionAuthority? _browserAuthority;

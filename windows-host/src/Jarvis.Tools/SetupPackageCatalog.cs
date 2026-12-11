@@ -13,7 +13,8 @@ public sealed record SetupPackageDefinition(
     string Host,
     string PathPrefix,
     IReadOnlyList<string> InstallLaunchers,
-    bool AddsUserPath);
+    bool AddsUserPath,
+    bool ExecutionEnabled);
 
 /// <summary>Loads and validates the package catalog used for typed setup operations.</summary>
 public sealed class SetupPackageCatalog
@@ -122,7 +123,7 @@ public sealed class SetupPackageCatalog
         {
             throw new InvalidDataException("Package archive SHA-256 is invalid.");
         }
-        if (archiveRoot is "." or ".." || archiveRoot.Contains('/') || archiveRoot.Contains('\\'))
+        if (archiveRoot is ".." || archiveRoot.Contains('/') || archiveRoot.Contains('\\'))
             throw new InvalidDataException("Package archive root must be a safe relative directory name.");
 
         if (!entry.TryGetProperty("install_launchers", out var launchersElement)
@@ -146,6 +147,11 @@ public sealed class SetupPackageCatalog
         {
             throw new InvalidDataException("Package adds_user_path must be a boolean.");
         }
+        if (!entry.TryGetProperty("execution_enabled", out var executionEnabled)
+            || executionEnabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new InvalidDataException("Package execution_enabled must be a boolean.");
+        }
 
         return new SetupPackageDefinition(
             packageId,
@@ -157,7 +163,8 @@ public sealed class SetupPackageCatalog
             host,
             pathPrefix,
             launchers,
-            addsPath.GetBoolean());
+            addsPath.GetBoolean(),
+            executionEnabled.GetBoolean());
     }
 
     private static string RequiredString(JsonElement entry, string name)

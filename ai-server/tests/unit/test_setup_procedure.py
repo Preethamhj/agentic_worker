@@ -4,6 +4,75 @@ from fastapi.testclient import TestClient
 from jarvis_ai.api.main import app
 from jarvis_ai.api import routes_setup
 from jarvis_ai.llm.fake import FakeLlmClient
+from jarvis_ai.nlu.rules import parse_rules_fast_path
+from jarvis_ai.planning.decomposer import Decomposer
+from jarvis_ai.schemas.models import IntentModel, RiskModel
+
+
+def test_checked_in_catalog_contains_python_and_flutter() -> None:
+    catalog = PackageCatalog.default()
+
+    python = catalog.resolve("python311")
+    flutter = catalog.resolve("flutter")
+
+    assert python is not None
+    assert python.archive_sha256 == "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+    assert python.install_launchers == ("python.exe",)
+    assert python.archive_root == "."
+    assert python.execution_enabled is False
+    assert flutter is not None
+    assert flutter.archive_sha256 == "83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3"
+    assert flutter.archive_root == "flutter"
+    assert flutter.install_launchers == ("bin/flutter.bat", "bin/dart.bat")
+    assert flutter.execution_enabled is True
+
+
+def test_catalog_setup_rule_resolves_only_checked_in_packages() -> None:
+    python_intent = parse_rules_fast_path("install catalog package python311")
+    flutter_intent = parse_rules_fast_path("set up package flutter")
+    unknown_intent = parse_rules_fast_path("install catalog package unknown")
+
+    assert python_intent is not None
+    assert python_intent.action == "setup.package"
+    assert python_intent.entities["package_id"] == "python311"
+    assert flutter_intent is not None
+    assert flutter_intent.entities["package_id"] == "flutter"
+    assert unknown_intent is None
+
+
+def test_python_catalog_setup_decomposition_uses_fixed_arguments() -> None:
+    intent = IntentModel(
+        intent_id="intent-setup",
+        kind="command",
+        action="setup.package",
+        confidence=1.0,
+        entities={"package_id": "python311"},
+        risk=RiskModel(level="high", reasons=["Catalog package setup"]),
+        source="rules",
+    )
+    steps = Decomposer().decompose(intent)
+
+    assert steps == []
+
+
+def test_flutter_catalog_setup_decomposition_includes_fixed_path_step() -> None:
+    intent = IntentModel(
+        intent_id="intent-flutter",
+        kind="command",
+        action="setup.package",
+        confidence=1.0,
+        entities={"package_id": "flutter"},
+        risk=RiskModel(level="high", reasons=["Catalog package setup"]),
+        source="rules",
+    )
+    steps = Decomposer().decompose(intent)
+
+    assert [step["tool_id"] for step in steps] == [
+        "setup.install_archive",
+        "setup.add_user_path",
+        "setup.verify_install",
+    ]
+    assert steps[1]["args"]["path"].endswith("\\flutter\\bin")
 
 
 def test_package_catalog_rejects_unapproved_package(tmp_path) -> None:
@@ -34,7 +103,8 @@ def test_package_catalog_resolves_fixed_install_arguments(tmp_path) -> None:
             "host": "downloads.example.com",
             "path_prefix": "/",
             "install_launchers": ["bin/example.bat"],
-            "adds_user_path": true
+            "adds_user_path": true,
+            "execution_enabled": true
           }]
         }
         """,
@@ -89,7 +159,8 @@ def test_setup_plan_endpoint_returns_only_typed_operations(monkeypatch, tmp_path
             "host": "downloads.example.com",
             "path_prefix": "/",
             "install_launchers": ["bin/example.bat"],
-            "adds_user_path": true
+            "adds_user_path": true,
+            "execution_enabled": true
           }]
         }
         """,

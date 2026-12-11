@@ -168,6 +168,15 @@ public class OrchestratorAndQueueTests
     }
 
     [Fact]
+    public void ResolveStepTimeout_Allows_20_Minutes_For_Catalog_Archive()
+    {
+        TaskOrchestrator.ResolveStepTimeout("setup.install_archive")
+            .Should().Be(TimeSpan.FromMinutes(20));
+        TaskOrchestrator.ResolveStepTimeout("fs.create_file")
+            .Should().Be(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
     public async Task ExecutionQueue_Throws_TimeoutException_On_Step_Timeout()
     {
         await using var queue = new ExecutionQueue();

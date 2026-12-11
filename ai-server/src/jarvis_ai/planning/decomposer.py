@@ -2,6 +2,7 @@ from typing import Any
 
 from jarvis_ai.registry.loader import get_tool_registry
 from jarvis_ai.schemas.models import IntentModel
+from jarvis_ai.setup.catalog import PackageCatalog
 
 
 class Decomposer:
@@ -13,6 +14,51 @@ class Decomposer:
         """Decomposes an intent into sub-step tool invocations."""
         if intent.action == "unsupported":
             return []
+
+        if intent.action == "setup.package":
+            package_id = str(intent.entities.get("package_id", "")).strip()
+            package = PackageCatalog.default().resolve(package_id)
+            if package is None:
+                return []
+            if not package.execution_enabled:
+                return []
+            install_path = f"%LOCALAPPDATA%\\Jarvis\\Tools\\{package.package_id}"
+            steps = [
+                {
+                    "tool_id": "setup.install_archive",
+                    "args": {
+                        "package_id": package.package_id,
+                        "archive_url": package.archive_url,
+                        "archive_sha256": package.archive_sha256,
+                        "install_path": install_path,
+                    },
+                    "description": f"Download and install catalog package {package.display_name} {package.version}.",
+                }
+            ]
+            if package.adds_user_path:
+                steps.append(
+                    {
+                        "tool_id": "setup.add_user_path",
+                        "args": {
+                            "package_id": package.package_id,
+                            "path": f"%LOCALAPPDATA%\\Jarvis\\Tools\\{package.package_id}\\bin",
+                        },
+                        "description": f"Add {package.display_name} bin directory to the current user's PATH.",
+                        "depends_on": [1],
+                    }
+                )
+            steps.append(
+                {
+                    "tool_id": "setup.verify_install",
+                    "args": {
+                        "package_id": package.package_id,
+                        "install_path": install_path,
+                    },
+                    "description": f"Independently verify catalog package {package.display_name}.",
+                    "depends_on": [len(steps)],
+                }
+            )
+            return steps
 
         # Rules path is deterministic
         return [

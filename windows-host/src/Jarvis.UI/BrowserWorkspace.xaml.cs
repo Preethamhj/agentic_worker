@@ -29,6 +29,7 @@ public partial class BrowserWorkspace : UserControl
     private readonly List<BrowserKnowledgeSpace> _knowledgeSpaces = [];
     private BrowserKnowledgeSpace? _activeKnowledgeSpace;
     private CancellationTokenSource? _setupCancellation;
+    private string? _setupPlanPackageId;
 
     /// <summary>Creates the browser workspace.</summary>
     public BrowserWorkspace()
@@ -300,6 +301,7 @@ public partial class BrowserWorkspace : UserControl
 
     /// <summary>Plans a catalog setup procedure only after exact page disclosure approval.</summary>
     public Func<string, string, string, CancellationToken, Task<Jarvis.Contracts.SetupProcedureResponseDto>>? SetupProcedurePlanner { get; set; }
+    public Func<string, CancellationToken, Task<Jarvis.Core.TaskOrchestratorResult>>? SetupProcedureExecutor { get; set; }
 
     /// <summary>Approval and signing path supplied by the host for planned searches.</summary>
     public Func<string, CancellationToken, Task<Jarvis.Composition.BrowserActionAuthorizationResult>>? ChatAuthorizer { get; set; }
@@ -425,6 +427,64 @@ public partial class BrowserWorkspace : UserControl
     private void SetupCancel_Click(object sender, RoutedEventArgs e) =>
         _setupCancellation?.Cancel();
 
+    private async void SetupExecute_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_setupPlanPackageId))
+        {
+            SetupTranscript.AppendText("Jarvis: Review a typed setup plan before execution.\n\n");
+            return;
+        }
+        if (SetupProcedureExecutor is null)
+        {
+            SetupTranscript.AppendText("Jarvis: Setup execution is unavailable.\n\n");
+            return;
+        }
+
+        var owner = Window.GetWindow(this);
+        var decision = owner is null
+            ? MessageBox.Show(
+                $"Execute the reviewed catalog setup plan for package '{_setupPlanPackageId}'? This may download and extract files under the current user's Jarvis Tools root and may update the user PATH.",
+                "Approve catalog setup execution",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning)
+            : MessageBox.Show(
+                owner,
+                $"Execute the reviewed catalog setup plan for package '{_setupPlanPackageId}'? This may download and extract files under the current user's Jarvis Tools root and may update the user PATH.",
+                "Approve catalog setup execution",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+        if (decision != MessageBoxResult.Yes)
+        {
+            SetupTranscript.AppendText("Jarvis: Setup execution declined. No catalog operation was started.\n\n");
+            return;
+        }
+
+        SetupSendButton.IsEnabled = false;
+        SetupExecuteButton.IsEnabled = false;
+        try
+        {
+            SetupTranscript.AppendText("Jarvis: Starting separately approved typed catalog operations...\n");
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+            var result = await SetupProcedureExecutor(_setupPlanPackageId, cancellation.Token);
+            SetupTranscript.AppendText(
+                $"Jarvis: Setup final state: {result.FinalState}. {result.StatusMessage}\n\n");
+        }
+        catch (OperationCanceledException)
+        {
+            SetupTranscript.AppendText("Jarvis: Setup execution was cancelled. Started operations may still take effect.\n\n");
+        }
+        catch (Exception exception)
+        {
+            SetupTranscript.AppendText($"Jarvis: Setup execution failed ({exception.GetType().Name}). No success was reported.\n\n");
+        }
+        finally
+        {
+            SetupSendButton.IsEnabled = true;
+            SetupExecuteButton.IsEnabled = _setupPlanPackageId is not null;
+            SetupTranscript.ScrollToEnd();
+        }
+    }
+
     private async void SetupSend_Click(object sender, RoutedEventArgs e)
     {
         var packageId = SetupPackageIdInput.Text.Trim();
@@ -491,11 +551,13 @@ public partial class BrowserWorkspace : UserControl
                 cancellation.Token);
             if (plan.Status == "plan")
             {
+                _setupPlanPackageId = plan.PackageId;
                 SetupTranscript.AppendText("Jarvis: Typed catalog setup operations:\n");
                 foreach (var step in plan.Steps)
                     SetupTranscript.AppendText($"  - {step.OperationId}: {step.Reason}\n");
                 SetupTranscript.AppendText(
                     "Jarvis: No operation has been executed. Separate approval and signed authorization are required before each catalog operation.\n\n");
+                SetupExecuteButton.IsEnabled = !string.IsNullOrWhiteSpace(plan.PackageId);
             }
             else
             {

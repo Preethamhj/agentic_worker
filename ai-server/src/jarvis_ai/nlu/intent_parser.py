@@ -11,6 +11,7 @@ from jarvis_ai.registry.loader import get_tool_registry
 from jarvis_ai.schemas.models import IntentModel, RiskModel
 
 _SUPPORTED_ACTIONS = (
+    "setup.package",
     "fs.search_files",
     "fs.create_folder",
     "fs.create_file",

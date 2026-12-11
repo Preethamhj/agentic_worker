@@ -8,6 +8,29 @@ namespace Jarvis.Tools.Tests;
 public sealed class SetupCatalogTests
 {
     [Fact]
+    public void Checked_in_catalog_contains_python_and_flutter()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..", "..", ".."));
+        var catalog = SetupPackageCatalog.FromFile(
+            Path.Combine(repoRoot, "config", "packages.catalog.json"));
+
+        catalog.TryResolve("python311", out var python).Should().BeTrue();
+        python!.ArchiveSha256.Should().Be("009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b");
+        python.InstallLaunchers.Should().Equal("python.exe");
+        python.ArchiveRoot.Should().Be(".");
+        python.AddsUserPath.Should().BeFalse();
+        python.ExecutionEnabled.Should().BeFalse();
+
+        catalog.TryResolve("flutter", out var flutter).Should().BeTrue();
+        flutter!.ArchiveSha256.Should().Be("83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3");
+        flutter.InstallLaunchers.Should().Equal("bin/flutter.bat", "bin/dart.bat");
+        flutter.AddsUserPath.Should().BeTrue();
+        flutter.ExecutionEnabled.Should().BeTrue();
+    }
+
+    [Fact]
     public void Catalog_resolves_only_fixed_allowlisted_package()
     {
         var catalog = SetupPackageCatalog.FromJson(
@@ -24,7 +47,8 @@ public sealed class SetupCatalogTests
                 "host": "downloads.example.com",
                 "path_prefix": "/",
                 "install_launchers": ["bin/example.bat"],
-                "adds_user_path": true
+                "adds_user_path": true,
+                "execution_enabled": true
               }]
             }
             """);

@@ -127,6 +127,21 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task ExecuteSetupPackageAsync_Uses_Existing_Approved_Task_Path()
+    {
+        var session = new FakeJarvisSession();
+        var viewModel = new MainWindowViewModel(
+            new FakeJarvisSessionFactory(session),
+            new WpfApprovalHandler(new InlineDispatcher(), new NoOpDialogs()),
+            new WpfEscalationHandler(new InlineDispatcher(), new NoOpDialogs()));
+
+        var result = await viewModel.ExecuteSetupPackageAsync("python311");
+
+        result.FinalState.Should().Be(TaskState.Completed);
+        session.Prompt.Should().Be("install catalog package python311");
+    }
+
+    [Fact]
     public async Task ResolveBrowserTargetAsync_Opens_Explicit_Domain_Without_Starting_Ollama()
     {
         var factory = new FakeJarvisSessionFactory(new FakeJarvisSession());

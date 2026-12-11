@@ -5,6 +5,7 @@ from jarvis_ai.core.ids import generate_intent_id
 from jarvis_ai.nlu.normalizer import normalize_text
 from jarvis_ai.nlu.risk import detect_keyword_risk
 from jarvis_ai.schemas.models import IntentModel, RiskModel
+from jarvis_ai.setup.catalog import PackageCatalog
 
 
 class ReminderTimeError(ValueError):
@@ -49,6 +50,24 @@ def parse_rules_fast_path(text: str) -> IntentModel | None:
     norm = normalize_text(text)
     norm_lower = norm.lower()
     intent_id = generate_intent_id()
+
+    m_setup = re.search(
+        r"\b(?:install|set\s+up)\s+(?:catalog\s+)?package\s+([a-z0-9_-]+)\b",
+        norm_lower,
+    )
+    if m_setup:
+        package_id = m_setup.group(1)
+        if PackageCatalog.default().resolve(package_id) is not None:
+            risk_lvl, reasons = detect_keyword_risk(norm)
+            return IntentModel(
+                intent_id=intent_id,
+                kind="command",
+                action="setup.package",
+                confidence=1.0,
+                entities={"package_id": package_id},
+                risk=RiskModel(level="high", reasons=reasons or ["Catalog package installation requires approval."]),
+                source="rules",
+            )
 
     # Rule 1: fs.create_file
     m_file = re.search(

@@ -67,6 +67,7 @@ public sealed class CatalogSetupArchiveSource : ISetupArchiveSource
         }
 
         var matched = _catalog.Packages.Any(package =>
+            package.ExecutionEnabled &&
             string.Equals(archiveUri.AbsoluteUri, package.ArchiveUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
         if (!matched)
             throw new InvalidOperationException("Package archive URL is not approved by the catalog.");
@@ -89,7 +90,18 @@ public sealed class CatalogSetupArchiveSource : ISetupArchiveSource
             FileShare.None,
             bufferSize: 1024 * 1024,
             useAsync: true);
-        await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[1024 * 1024];
+        long total = 0;
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            total = checked(total + read);
+            if (total > MaximumArchiveBytes)
+                throw new InvalidDataException("Catalog archive exceeds the 8 GiB size limit.");
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
         await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 }
@@ -128,6 +140,8 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
 
         if (!TryReadArgs(authorization, out var package, out var installPath, out var error))
             return Failure(authorization, startedAt, error);
+        if (!package.ExecutionEnabled)
+            return Failure(authorization, startedAt, "The catalog package is planning-only and live execution is not network-approved.");
         if (!SetupPackageCatalog.IsWithinJarvisToolsRoot(
                 installPath,
                 _locationProvider.GetToolsRoot()))
@@ -158,7 +172,9 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
             Directory.CreateDirectory(stagingPath);
             await ExtractArchiveAsync(archivePath, stagingPath, package.ArchiveRoot, cancellationToken).ConfigureAwait(false);
 
-            var stagedPackage = Path.Combine(stagingPath, package.ArchiveRoot);
+            var stagedPackage = string.Equals(package.ArchiveRoot, ".", StringComparison.Ordinal)
+                ? stagingPath
+                : Path.Combine(stagingPath, package.ArchiveRoot);
             if (!Directory.Exists(stagedPackage))
                 return Failure(authorization, startedAt, "The approved archive root was not present in the downloaded archive.");
 
@@ -268,13 +284,24 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
         string archiveRoot,
         CancellationToken cancellationToken)
     {
+        const long MaximumExpandedBytes = 8L * 1024 * 1024 * 1024;
+        const int MaximumArchiveEntries = 200_000;
         await using var stream = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        if (archive.Entries.Count > MaximumArchiveEntries)
+            throw new InvalidDataException("Catalog archive contains too many entries.");
+        long expandedBytes = 0;
         foreach (var entry in archive.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
+                throw new InvalidDataException("Catalog archive contains a symbolic link.");
+            expandedBytes = checked(expandedBytes + entry.Length);
+            if (expandedBytes > MaximumExpandedBytes)
+                throw new InvalidDataException("Catalog archive exceeds the 8 GiB expanded size limit.");
             var normalized = entry.FullName.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-            if (!normalized.StartsWith(archiveRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            if (!string.Equals(archiveRoot, ".", StringComparison.Ordinal)
+                && !normalized.StartsWith(archiveRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                 && !string.Equals(normalized.TrimEnd(Path.DirectorySeparatorChar), archiveRoot, StringComparison.Ordinal))
             {
                 continue;

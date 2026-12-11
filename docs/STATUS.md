@@ -37,6 +37,16 @@ Package-specific Flutter setup implementation has been removed. [ADR-0020](archi
 - Verification suite: 132 passed, 2 real-scheduler tests skipped, 1 environment-specific Notepad resolution test failed.
 - Live WebView2 procedure discovery, catalog management UI, real download, archive extraction, and desktop PATH mutation are not implemented or verified.
 
+## 2026-12-11 Python and Flutter catalog entries
+
+- Added `python311`: Python 3.11.9 embeddable ZIP, SHA-256 `009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b`, planning-only due to the external-network boundary.
+- Added `flutter`: Flutter stable 3.50.3, SHA-256 `83e0f5179acbef95a2f01db609753820296834fb7b4e15907a425726fb9963b3`, executable only through the existing approved Google Storage transport.
+- Added catalog `execution_enabled` so planning-only and executable entries are distinguishable.
+- Added setup execution from the browser workspace through the existing approval, signed authorization, orchestrator, and independent verifier path.
+- Python and Flutter catalog tests, setup decomposer tests, and UI execution tests pass.
+- A live owner-run is not performed.
+- Manual instructions are in [SETUP-PACKAGE-MANUAL.md](SETUP-PACKAGE-MANUAL.md).
+
 ## 2026-12-11 browser setup planning UI
 
 - Added a Setup Procedure tab to the existing browser workspace.
