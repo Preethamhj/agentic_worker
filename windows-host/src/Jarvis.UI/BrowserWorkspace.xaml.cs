@@ -28,6 +28,7 @@ public partial class BrowserWorkspace : UserControl
     private BrowserPageDisclosure? _knowledgeSpaceDisclosure;
     private readonly List<BrowserKnowledgeSpace> _knowledgeSpaces = [];
     private BrowserKnowledgeSpace? _activeKnowledgeSpace;
+    private CancellationTokenSource? _setupCancellation;
 
     /// <summary>Creates the browser workspace.</summary>
     public BrowserWorkspace()
@@ -297,6 +298,9 @@ public partial class BrowserWorkspace : UserControl
     /// <summary>Planner supplied by the host; receives only a user-approved safe page projection.</summary>
     public Func<string, Jarvis.Contracts.BrowserPageContextDto, CancellationToken, Task<Jarvis.Contracts.BrowserPlanResponseDto>>? ChatPlanner { get; set; }
 
+    /// <summary>Plans a catalog setup procedure only after exact page disclosure approval.</summary>
+    public Func<string, string, string, CancellationToken, Task<Jarvis.Contracts.SetupProcedureResponseDto>>? SetupProcedurePlanner { get; set; }
+
     /// <summary>Approval and signing path supplied by the host for planned searches.</summary>
     public Func<string, CancellationToken, Task<Jarvis.Composition.BrowserActionAuthorizationResult>>? ChatAuthorizer { get; set; }
 
@@ -417,6 +421,103 @@ public partial class BrowserWorkspace : UserControl
     private void ChatSend_Click(object sender, RoutedEventArgs e) => SendChat();
 
     private void ChatCancel_Click(object sender, RoutedEventArgs e) => _chatCancellation?.Cancel();
+
+    private void SetupCancel_Click(object sender, RoutedEventArgs e) =>
+        _setupCancellation?.Cancel();
+
+    private async void SetupSend_Click(object sender, RoutedEventArgs e)
+    {
+        var packageId = SetupPackageIdInput.Text.Trim();
+        var instruction = SetupInstructionInput.Text.Trim();
+        if (packageId.Length == 0)
+        {
+            SetupTranscript.AppendText("Jarvis: Enter a reviewed package catalog ID.\n\n");
+            return;
+        }
+        if (instruction.Length == 0)
+        {
+            SetupTranscript.AppendText("Jarvis: Enter a setup instruction based on reviewed vendor documentation.\n\n");
+            return;
+        }
+        if (SetupProcedurePlanner is null)
+        {
+            SetupTranscript.AppendText("Jarvis: Setup procedure planning is unavailable.\n\n");
+            return;
+        }
+        if (GetSelectedBrowserTab() is not WebView2BrowserTab tab
+            || tab.State.Address is null
+            || tab.State.IsLoading)
+        {
+            SetupTranscript.AppendText("Jarvis: Open the official procedure page and wait for it to finish loading.\n\n");
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        _setupCancellation = cancellation;
+        SetupSendButton.IsEnabled = false;
+        SetupCancelButton.IsEnabled = true;
+        try
+        {
+            SetupTranscript.AppendText("Jarvis: Capturing a bounded procedure projection locally...\n");
+            var observation = await tab.ObserveAsync(isActive: true, cancellation.Token);
+            var disclosure = BrowserPageDisclosure.Create(observation);
+            SetupTranscript.AppendText(
+                "Jarvis: Exact setup procedure projection proposed for local Ollama:\n"
+                + disclosure.FormatPreview()
+                + "\n");
+            var owner = Window.GetWindow(this);
+            var decision = owner is null
+                ? MessageBox.Show(
+                    "Send this exact page projection and instruction to local Ollama to generate a typed setup plan?",
+                    "Confirm setup procedure disclosure",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning)
+                : MessageBox.Show(
+                    owner,
+                    "Send this exact page projection and instruction to local Ollama to generate a typed setup plan?",
+                    "Confirm setup procedure disclosure",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+            if (decision != MessageBoxResult.Yes)
+            {
+                SetupTranscript.AppendText("Jarvis: Procedure disclosure declined. No setup operations were planned or run.\n\n");
+                return;
+            }
+
+            var plan = await SetupProcedurePlanner(
+                packageId,
+                instruction,
+                disclosure.FormatPreview(),
+                cancellation.Token);
+            if (plan.Status == "plan")
+            {
+                SetupTranscript.AppendText("Jarvis: Typed catalog setup operations:\n");
+                foreach (var step in plan.Steps)
+                    SetupTranscript.AppendText($"  - {step.OperationId}: {step.Reason}\n");
+                SetupTranscript.AppendText(
+                    "Jarvis: No operation has been executed. Separate approval and signed authorization are required before each catalog operation.\n\n");
+            }
+            else
+            {
+                SetupTranscript.AppendText($"Jarvis: {plan.Message}\n\n");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            SetupTranscript.AppendText("Jarvis: Setup procedure planning was cancelled. No operation was executed.\n\n");
+        }
+        catch (Exception exception)
+        {
+            SetupTranscript.AppendText($"Jarvis: Setup procedure planning failed ({exception.GetType().Name}). No operation was executed.\n\n");
+        }
+        finally
+        {
+            _setupCancellation = null;
+            SetupSendButton.IsEnabled = true;
+            SetupCancelButton.IsEnabled = false;
+            SetupTranscript.ScrollToEnd();
+        }
+    }
 
     private async void SendChat()
     {

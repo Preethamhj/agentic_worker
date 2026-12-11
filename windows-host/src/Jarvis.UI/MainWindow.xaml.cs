@@ -29,6 +29,8 @@ public partial class MainWindow : Window
         BrowserWorkspace.ChatAuthorizer = (query, token) => viewModel.AuthorizeBrowserSearchAsync(query, token);
         BrowserWorkspace.ChatLinkAuthorizer = (disclosure, link, tabId, token) =>
             viewModel.AuthorizeBrowserLinkAsync(disclosure, link, tabId, token);
+        BrowserWorkspace.SetupProcedurePlanner = (packageId, instruction, projection, token) =>
+            viewModel.PlanSetupProcedureAsync(packageId, instruction, projection, token);
         BrowserWorkspace.ChatAuthority = () => viewModel.BrowserAuthority;
     }
 

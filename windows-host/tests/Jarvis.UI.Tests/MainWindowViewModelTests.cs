@@ -108,6 +108,25 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task PlanSetupProcedureAsync_Returns_Typed_Catalog_Plan()
+    {
+        var session = new FakeJarvisSession();
+        var viewModel = new MainWindowViewModel(
+            new FakeJarvisSessionFactory(session),
+            new WpfApprovalHandler(new InlineDispatcher(), new NoOpDialogs()),
+            new WpfEscalationHandler(new InlineDispatcher(), new NoOpDialogs()));
+
+        var result = await viewModel.PlanSetupProcedureAsync(
+            "example",
+            "Install Example",
+            "Approved vendor procedure: install the ZIP into the Jarvis Tools package root.");
+
+        result.Status.Should().Be("unsupported");
+        result.PackageId.Should().Be("example");
+        session.SetupInstruction.Should().Be("Install Example");
+    }
+
+    [Fact]
     public async Task ResolveBrowserTargetAsync_Opens_Explicit_Domain_Without_Starting_Ollama()
     {
         var factory = new FakeJarvisSessionFactory(new FakeJarvisSession());
@@ -250,6 +269,7 @@ public sealed class MainWindowViewModelTests
         public string? Prompt { get; private set; }
         public string? BrowserTarget { get; private set; }
         public string? SearchPrompt { get; private set; }
+        public string? SetupInstruction { get; private set; }
         public TaskOrchestratorResult? ReportedResult { get; private set; }
         public TaskOrchestratorResult Result { get; } = new(
             "task-1",
@@ -285,13 +305,16 @@ public sealed class MainWindowViewModelTests
             string packageId,
             string instruction,
             string procedureProjection,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SetupProcedureResponseDto(
+            CancellationToken cancellationToken = default)
+        {
+            SetupInstruction = instruction;
+            return Task.FromResult(new SetupProcedureResponseDto(
                 1,
                 "unsupported",
                 packageId,
                 [],
                 "Not supported in this fake."));
+        }
 
         public Task<BrowserSearchQueryResponseDto> PrepareBrowserSearchQueryAsync(
             string prompt,

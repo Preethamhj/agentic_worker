@@ -348,6 +348,47 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Plans a setup procedure only after browser procedure disclosure has been approved.</summary>
+    public async Task<SetupProcedureResponseDto> PlanSetupProcedureAsync(
+        string packageId,
+        string instruction,
+        string procedureProjection,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(packageId))
+            return new SetupProcedureResponseDto(1, "unsupported", null, [], "A catalog package ID is required.");
+        if (string.IsNullOrWhiteSpace(instruction))
+            return new SetupProcedureResponseDto(1, "unsupported", packageId, [], "A setup instruction is required.");
+        if (string.IsNullOrWhiteSpace(procedureProjection))
+            return new SetupProcedureResponseDto(1, "unsupported", packageId, [], "An approved procedure projection is required.");
+
+        try
+        {
+            await using var session = await _sessionFactory.StartAsync(
+                _approvalHandler,
+                _escalationHandler,
+                cancellationToken);
+            return await session.PlanSetupProcedureAsync(
+                packageId,
+                instruction,
+                procedureProjection,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new SetupProcedureResponseDto(1, "error", packageId, [], "Cancelled.");
+        }
+        catch (Exception exception)
+        {
+            return new SetupProcedureResponseDto(
+                1,
+                "error",
+                packageId,
+                [],
+                $"Could not plan the setup procedure: {exception.Message}");
+        }
+    }
+
     private BrowserActionAuthority? _browserAuthority;
 
     /// <summary>The active browser approval, execution-consume and verification path, once created.</summary>

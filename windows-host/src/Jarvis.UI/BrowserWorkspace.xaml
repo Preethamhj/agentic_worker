@@ -74,6 +74,29 @@
                     </StackPanel>
                     </ScrollViewer>
                     </TabItem>
+                    <TabItem Header="Setup Procedure">
+                    <DockPanel Margin="4">
+                        <TextBlock DockPanel.Dock="Top" Text="Catalog setup procedure" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock DockPanel.Dock="Top" Margin="0,4,0,6" TextWrapping="Wrap" Foreground="DimGray"
+                                   Text="Discover an official procedure in this browser, review the exact page projection, and select an already-reviewed package catalog entry. Jarvis returns typed setup operations only; no shell command or arbitrary argument is generated." />
+                        <TextBlock DockPanel.Dock="Top" Text="Catalog package ID" Margin="0,4,0,2" />
+                        <TextBox x:Name="SetupPackageIdInput" MinHeight="28" DockPanel.Dock="Top"
+                                 VerticalContentAlignment="Center" ToolTip="Lowercase catalog package ID, for example example-package" />
+                        <TextBlock DockPanel.Dock="Top" Text="Approved instruction" Margin="0,8,0,2" />
+                        <TextBox x:Name="SetupInstructionInput" MinHeight="56" DockPanel.Dock="Top"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 ToolTip="Describe the reviewed vendor procedure; do not enter a command" />
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                            <Button x:Name="SetupCancelButton" DockPanel.Dock="Right" Content="Cancel" Padding="10,4"
+                                    Margin="6,0,0,0" Click="SetupCancel_Click" IsEnabled="False" />
+                            <Button x:Name="SetupSendButton" DockPanel.Dock="Right" Content="Review typed plan" Padding="10,4"
+                                    Margin="6,0,0,0" Click="SetupSend_Click" />
+                        </DockPanel>
+                        <TextBox x:Name="SetupTranscript" IsReadOnly="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                 AcceptsReturn="True" />
+                    </DockPanel>
+                    </TabItem>
                     <TabItem Header="Browser Chat">
                     <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Text="Browser chat" FontWeight="SemiBold" FontSize="15" />

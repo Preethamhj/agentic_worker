@@ -37,6 +37,20 @@ Package-specific Flutter setup implementation has been removed. [ADR-0020](archi
 - Verification suite: 132 passed, 2 real-scheduler tests skipped, 1 environment-specific Notepad resolution test failed.
 - Live WebView2 procedure discovery, catalog management UI, real download, archive extraction, and desktop PATH mutation are not implemented or verified.
 
+## 2026-12-11 browser setup planning UI
+
+- Added a Setup Procedure tab to the existing browser workspace.
+- The tab captures the current page, requires exact disclosure approval, and sends package ID/instruction/projection through the setup planning API.
+- It displays only typed setup operation IDs and reasons. It does not execute an operation, run a command, or expose page URLs.
+- Added MainWindowViewModel setup planning and session plumbing.
+- Added a UI viewmodel regression test.
+- Python setup and browser route tests: 25 passed.
+- UI tests: 155 passed.
+- Tools tests: 16 passed.
+- Safety tests: 135 passed.
+- Release solution build: 0 warnings, 0 errors.
+- Live WebView2 setup disclosure, real package execution, approval dialogs, and independent setup verification remain unverified.
+
 ## 2026-12-09 test continuation
 
 - Benchmark dry-run and prompt-matrix validation passed.
