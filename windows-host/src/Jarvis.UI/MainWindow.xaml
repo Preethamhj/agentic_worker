@@ -62,11 +62,14 @@
                         Margin="0,4,0,12" CornerRadius="14">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Run task" Width="110" Height="40" Margin="8,0,0,0"
-                                Click="RunTask_Click" IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBooleanConverter}}" />
+                                Click="RunTask_Click" />
                         <Button DockPanel.Dock="Right" Content="Cancel" Width="80" Height="40" Margin="8,0,0,0"
                                 Click="CancelTask_Click" IsEnabled="{Binding IsRunning}" />
                         <TextBox x:Name="PromptInput" Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}"
-                                 MinHeight="40" VerticalContentAlignment="Center"
+                                 MinHeight="52" Height="52" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Center"
+                                 KeyDown="PromptInput_KeyDown"
                                  ToolTip="Describe a task, or enter 'in browser open Gmail' to open a website." />
                     </DockPanel>
                 </Border>
@@ -74,22 +77,74 @@
                         BorderBrush="{StaticResource GlassBorderBrush}" BorderThickness="1"
                         CornerRadius="18" Padding="10"
                         Effect="{StaticResource SoftShadow}">
-                    <TabControl>
+                    <TabControl TabStripPlacement="Left">
+            <TabItem Header="Sessions">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Cancel all" Width="100" Height="32"
+                                Click="CancelAllSessions_Click" IsEnabled="{Binding IsRunning}" />
+                        <Button DockPanel.Dock="Right" Content="Copy session" Width="118" Height="32"
+                                Margin="0,0,8,0" Click="CopySelectedSession_Click" />
+                        <StackPanel>
+                            <TextBlock Text="Agent sessions" FontSize="19" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding AgentSessions.Count, StringFormat={}{0} session(s)}"
+                                       Foreground="{StaticResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ListBox Grid.Row="1" Margin="0,12,0,0"
+                             ItemsSource="{Binding AgentSessions}"
+                             SelectedItem="{Binding SelectedAgentSession, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource GlassCardStyle}" Margin="0,0,0,8" Padding="12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SessionId}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap"
+                                                       Margin="0,4,0,0" />
+                                            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FB7185"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" CornerRadius="10"
+                                                Background="{StaticResource GlassStrongBrush}"
+                                                Padding="10,5" VerticalAlignment="Top" Margin="12,0,0,0">
+                                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
             <TabItem Header="Task">
                 <Grid Margin="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="{Binding Task.TaskId, StringFormat=Task: {0}}" FontWeight="Bold" />
-                        <TextBlock Text="{Binding Task.FinalState, StringFormat=State: {0}}" />
-                        <TextBlock Text="{Binding Task.FinalMessage, StringFormat=Result: {0}}" FontSize="20" FontWeight="Bold" />
-                        <TextBlock Text="{Binding Task.StatusMessage}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding ErrorMessage}" Foreground="Red" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding ProgressMessage}" TextWrapping="Wrap" />
-                        <ProgressBar Height="4" IsIndeterminate="{Binding IsRunning}" />
-                    </StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Copy summary" Width="120" Height="32"
+                                Click="CopyTaskSummary_Click" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Task.TaskId, StringFormat=Task: {0}}" FontWeight="Bold" />
+                            <TextBlock Text="{Binding Task.FinalMessage, StringFormat=Result: {0}}" FontSize="20" FontWeight="Bold" />
+                            <TextBlock Text="{Binding ProgressMessage}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBox x:Name="TaskSummaryOutput" Grid.Row="0" Visibility="Collapsed"
+                             Text="{Binding Task.StatusMessage, Mode=OneWay}" IsReadOnly="True" />
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Task.VerificationStages}" IsReadOnly="True"
                               AutoGenerateColumns="False" CanUserAddRows="False" Margin="0,12,0,0">
                         <DataGrid.Columns>
@@ -102,12 +157,18 @@
                 </Grid>
             </TabItem>
             <TabItem Header="Evidence">
-                <StackPanel Margin="12">
-                    <TextBlock Text="Independent verifier reasons" FontWeight="Bold" />
-                    <ItemsControl ItemsSource="{Binding Task.Reasons}" />
-                    <TextBlock Text="Executor diagnostics (untrusted; not verification evidence)" FontWeight="Bold" Margin="0,12,0,0" />
-                    <ItemsControl ItemsSource="{Binding Task.ExecutorDiagnostics}" />
-                </StackPanel>
+                <DockPanel Margin="12">
+                    <Button DockPanel.Dock="Top" Content="Copy evidence" Width="120" Height="32"
+                            HorizontalAlignment="Right" Click="CopyEvidence_Click" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="Independent verifier reasons" FontWeight="Bold" />
+                            <ItemsControl ItemsSource="{Binding Task.Reasons}" />
+                            <TextBlock Text="Executor diagnostics (untrusted; not verification evidence)" FontWeight="Bold" Margin="0,12,0,0" />
+                            <ItemsControl ItemsSource="{Binding Task.ExecutorDiagnostics}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
             <TabItem Header="Verified search results">
                 <ScrollViewer Margin="12" VerticalScrollBarVisibility="Auto">
@@ -188,6 +249,36 @@
                                      VerticalScrollBarVisibility="Auto" />
                         </StackPanel>
                     </ScrollViewer>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="BuildTab" Header="Build agent">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Build application" Width="170" Height="36"
+                                Margin="8,0,0,0" Click="BuildWebsite_Click"
+                                IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBooleanConverter}}" />
+                        <TextBox x:Name="BuildPromptInput"
+                                 Text="Build a simple todo and focus timer application"
+                                 MinHeight="36" VerticalContentAlignment="Center" />
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" Margin="0,12,0,12" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="{Binding BuildStatus}" FontSize="16" FontWeight="Bold"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ProgressMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="Output: %LOCALAPPDATA%\Jarvis\Build\jarvis-site"
+                                       TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="React/Vite and Python/FastAPI source scaffolds are generated; npm/Python environment installation remains a separate offline setup step."
+                                       TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Button Grid.Row="2" Content="Open local preview" Width="150" Height="34"
+                            HorizontalAlignment="Left" Click="OpenBuildPreview_Click" />
                 </Grid>
             </TabItem>
             <TabItem x:Name="BrowserTab" Header="Browser">

@@ -10,6 +10,7 @@ public sealed class BrowserAddressPolicyTests
     [InlineData("example.com", "https://example.com/")]
     [InlineData("https://example.com/path?q=jarvis", "https://example.com/path?q=jarvis")]
     [InlineData("http://localhost:5000/", "http://localhost:5000/")]
+    [InlineData("http://127.0.0.1:8001/", "http://127.0.0.1:8001/")]
     public void TryNormalize_Accepts_Web_Addresses(string input, string expected)
     {
         Uri? address;

@@ -2,6 +2,49 @@
   "schema_version": 1,
   "tools": [
     {
+      "tool_id": "build.write_file",
+      "version": "1.0",
+      "risk": "medium",
+      "enabled": true,
+      "description": "Write one text file into an isolated static-project workspace",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$"},
+          "relative_path": {"type": "string", "minLength": 1, "maxLength": 120},
+          "content": {"type": "string", "minLength": 1, "maxLength": 100000}
+        },
+        "required": ["project_id", "relative_path", "content"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": [
+          {"type": "file_exists", "params": {"path_arg": "output_path"}}
+        ]
+      }
+    },
+    {
+      "tool_id": "build.verify_static",
+      "version": "1.0",
+      "risk": "medium",
+      "enabled": true,
+      "description": "Independently verify the static website entry file",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "project_id": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$"},
+          "entry_file": {"type": "string", "minLength": 1, "maxLength": 120}
+        },
+        "required": ["project_id", "entry_file"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": [
+          {"type": "file_exists", "params": {"path_arg": "entry_path"}}
+        ]
+      }
+    },
+    {
       "tool_id": "fs.search_files",
       "version": "1.0",
       "risk": "low",
@@ -195,6 +238,29 @@
         "additionalProperties": false
       },
       "verification_template": {"checks": []}
+    },
+    {
+      "tool_id": "setup.install_offline_archive",
+      "version": "1.0",
+      "risk": "high",
+      "enabled": true,
+      "description": "Verify and install a user-supplied catalog-approved offline archive",
+      "args_schema": {
+        "type": "object",
+        "properties": {
+          "package_id": {"type": "string", "pattern": "^[-a-z0-9_]{1,64}$"},
+          "archive_path": {"type": "string", "minLength": 1, "maxLength": 260},
+          "archive_sha256": {"type": "string", "pattern": "^([0-9a-fA-F]{64})$"},
+          "install_path": {"type": "string", "pattern": "^%LOCALAPPDATA%\\\\Jarvis\\\\Tools\\\\[-a-z0-9_]{1,64}$"}
+        },
+        "required": ["package_id", "archive_path", "archive_sha256", "install_path"],
+        "additionalProperties": false
+      },
+      "verification_template": {
+        "checks": [
+          {"type": "dir_exists", "params": {"path_arg": "install_path"}}
+        ]
+      }
     },
     {
       "tool_id": "setup.verify_install",

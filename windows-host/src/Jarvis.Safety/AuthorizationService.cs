@@ -468,6 +468,26 @@ public sealed class AuthorizationService : IAuthorizationVerifier
                 if (args.TryGetValue("app_id", out var aid)) expected["app_id"] = aid;
                 expected["running"] = true;
                 break;
+            case "build.write_file":
+                expected["exists"] = true;
+                if (args.TryGetValue("project_id", out var buildProjectId))
+                    expected["project_id"] = buildProjectId;
+                if (args.TryGetValue("relative_path", out var buildRelativePath))
+                    expected["relative_path"] = buildRelativePath;
+                if (args.TryGetValue("content", out var buildContent) && buildContent is string buildText)
+                {
+                    var contentBytes = Utf8NoBom.GetBytes(buildText);
+                    expected["size"] = contentBytes.LongLength;
+                    expected["sha256"] = Convert.ToHexString(SHA256.HashData(contentBytes));
+                }
+                break;
+            case "build.verify_static":
+                expected["exists"] = true;
+                if (args.TryGetValue("project_id", out var verifyBuildProjectId))
+                    expected["project_id"] = verifyBuildProjectId;
+                if (args.TryGetValue("entry_file", out var verifyBuildEntry))
+                    expected["relative_path"] = verifyBuildEntry;
+                break;
             case "setup.install_archive":
                 expected["exists"] = true;
                 if (args.TryGetValue("package_id", out var packageId))
@@ -476,6 +496,15 @@ public sealed class AuthorizationService : IAuthorizationVerifier
                     expected["path"] = setupInstallPath;
                 if (args.TryGetValue("archive_sha256", out var setupHash))
                     expected["sha256"] = setupHash;
+                break;
+            case "setup.install_offline_archive":
+                expected["exists"] = true;
+                if (args.TryGetValue("package_id", out var offlinePackageId))
+                    expected["package_id"] = offlinePackageId;
+                if (args.TryGetValue("install_path", out var offlineInstallPath))
+                    expected["path"] = offlineInstallPath;
+                if (args.TryGetValue("archive_sha256", out var offlineHash))
+                    expected["sha256"] = offlineHash;
                 break;
             case "setup.add_user_path":
                 if (args.TryGetValue("package_id", out var setupPackageId))
@@ -549,7 +578,21 @@ public sealed class AuthorizationService : IAuthorizationVerifier
     private static List<string> DeriveAllowedEffects(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
+        if (toolId.Equals("build.write_file", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("project_id", out var buildProject)
+            && buildProject is string projectId
+            && args.TryGetValue("relative_path", out var buildRelative)
+            && buildRelative is string relativePath)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            list.Add($"create:{Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Build", projectId, relativePath.Replace('/', Path.DirectorySeparatorChar)))}");
+        }
+        else if (toolId.Equals("build.verify_static", StringComparison.OrdinalIgnoreCase))
+        {
+            list.Add("verify:static-entry");
+        }
+        else if ((toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
+            || toolId.Equals("setup.install_offline_archive", StringComparison.OrdinalIgnoreCase))
             && args.TryGetValue("install_path", out var setupInstallPath)
             && setupInstallPath is not null)
         {
@@ -583,7 +626,21 @@ public sealed class AuthorizationService : IAuthorizationVerifier
     private static List<string> DeriveWatchScopes(string toolId, Dictionary<string, object?> args)
     {
         var list = new List<string>();
-        if (toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
+        if (toolId.Equals("build.write_file", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("project_id", out var buildProject)
+            && buildProject is string projectId)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            list.Add(Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Build", projectId)));
+        }
+        else if (toolId.Equals("build.verify_static", StringComparison.OrdinalIgnoreCase)
+            && args.TryGetValue("project_id", out var verifyProject)
+            && verifyProject is string verifyProjectId)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            list.Add(Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Build", verifyProjectId)));
+        }
+        else if (toolId.Equals("setup.install_archive", StringComparison.OrdinalIgnoreCase)
             && args.TryGetValue("install_path", out var setupInstallPath)
             && setupInstallPath is not null)
         {

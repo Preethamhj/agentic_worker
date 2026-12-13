@@ -11,7 +11,8 @@ class SetupPackage:
     package_id: str
     display_name: str
     version: str
-    archive_url: str
+    source_type: str
+    archive_url: str | None
     archive_sha256: str
     archive_root: str
     host: str
@@ -59,23 +60,30 @@ class PackageCatalog:
         if not cls.PACKAGE_ID.fullmatch(package_id):
             raise ValueError("Package ID must be lowercase alphanumeric and may contain - or _.")
 
-        archive_url = cls._required_string(raw, "archive_url")
-        parsed = urlsplit(archive_url)
-        host = cls._required_string(raw, "host")
-        if (
-            parsed.scheme.lower() != "https"
-            or parsed.port not in (None, 443)
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.query
-            or parsed.fragment
-            or parsed.hostname != host
-        ):
-            raise ValueError("Catalog archive URL must be a credential-free HTTPS URL on its fixed host.")
+        source_type = cls._required_string(raw, "source_type")
+        if source_type not in {"network", "offline"}:
+            raise ValueError("Catalog source_type must be network or offline.")
+        archive_url: str | None = None
+        host = ""
+        path_prefix = ""
+        if source_type == "network":
+            archive_url = cls._required_string(raw, "archive_url")
+            parsed = urlsplit(archive_url)
+            host = cls._required_string(raw, "host")
+            if (
+                parsed.scheme.lower() != "https"
+                or parsed.port not in (None, 443)
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or parsed.hostname != host
+            ):
+                raise ValueError("Catalog archive URL must be a credential-free HTTPS URL on its fixed host.")
 
-        path_prefix = cls._required_string(raw, "path_prefix")
-        if not path_prefix.startswith("/") or "//" in path_prefix:
-            raise ValueError("Catalog path_prefix must be an absolute URL path.")
+            path_prefix = cls._required_string(raw, "path_prefix")
+            if not path_prefix.startswith("/") or "//" in path_prefix:
+                raise ValueError("Catalog path_prefix must be an absolute URL path.")
 
         sha256 = cls._required_string(raw, "archive_sha256")
         if not cls.SHA256.fullmatch(sha256):
@@ -105,6 +113,7 @@ class PackageCatalog:
             package_id=package_id,
             display_name=cls._required_string(raw, "display_name"),
             version=cls._required_string(raw, "version"),
+            source_type=source_type,
             archive_url=archive_url,
             archive_sha256=sha256.lower(),
             archive_root=archive_root,

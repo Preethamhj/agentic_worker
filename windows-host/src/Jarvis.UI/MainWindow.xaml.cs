@@ -36,7 +36,59 @@ public partial class MainWindow : Window
         BrowserWorkspace.ChatAuthority = () => viewModel.BrowserAuthority;
     }
 
+    private async void PromptInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)
+        {
+            e.Handled = true;
+            await SubmitPromptAsync();
+        }
+    }
+
+    private async void CopySelectedSession_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedAgentSession is { } session)
+            Clipboard.SetText(session.GetCopyText());
+    }
+
+    private void CopyEvidence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Task is null)
+            return;
+        var lines = new List<string>();
+        foreach (var reason in _viewModel.Task.Reasons)
+            lines.Add($"Verifier reason: {reason}");
+        foreach (var diagnostic in _viewModel.Task.ExecutorDiagnostics)
+            lines.Add(diagnostic);
+        Clipboard.SetText(string.Join(Environment.NewLine, lines));
+    }
+
+    private void CopyTaskSummary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedAgentSession is { } session)
+        {
+            Clipboard.SetText(session.GetCopyText());
+            return;
+        }
+        if (_viewModel.Task is not null)
+            Clipboard.SetText(
+                $"Task: {_viewModel.Task.TaskId}{Environment.NewLine}" +
+                $"State: {_viewModel.Task.FinalState}{Environment.NewLine}" +
+                $"Result: {_viewModel.Task.FinalMessage}{Environment.NewLine}" +
+                $"Message: {_viewModel.Task.StatusMessage}");
+    }
+
+    private async Task SubmitPromptAsync()
+    {
+        await RunTaskCoreAsync();
+    }
+
     private async void RunTask_Click(object sender, RoutedEventArgs e)
+    {
+        await RunTaskCoreAsync();
+    }
+
+    private async Task RunTaskCoreAsync()
     {
         if (BrowserPromptParser.TryParseSearch(PromptInput.Text, out var query))
         {
@@ -78,9 +130,26 @@ public partial class MainWindow : Window
             MailTab.IsSelected = true;
     }
 
+    private async void BuildWebsite_Click(object sender, RoutedEventArgs e)
+    {
+        BuildTab.IsSelected = true;
+        await _viewModel.RunBuildAsync(BuildPromptInput.Text);
+    }
+
+    private async void OpenBuildPreview_Click(object sender, RoutedEventArgs e)
+    {
+        BrowserTab.IsSelected = true;
+        await BrowserWorkspace.OpenLocalBuildPreviewAsync();
+    }
+
     private async void ExplainMail_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.ExplainSelectedMailAsync();
+    }
+
+    private void CancelAllSessions_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.CancelAllTasks();
     }
 
     private void CancelTask_Click(object sender, RoutedEventArgs e)

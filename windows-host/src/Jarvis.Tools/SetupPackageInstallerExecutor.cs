@@ -10,6 +10,50 @@ public interface ISetupArchiveSource
     Task DownloadAsync(Uri archiveUri, string destinationPath, CancellationToken cancellationToken);
 }
 
+public interface ISetupOfflineArchiveSource
+{
+    Task VerifyAndStageAsync(
+        string archivePath,
+        string expectedSha256,
+        string stagingArchivePath,
+        CancellationToken cancellationToken);
+}
+
+public sealed class LocalSetupOfflineArchiveSource : ISetupOfflineArchiveSource
+{
+    public async Task VerifyAndStageAsync(
+        string archivePath,
+        string expectedSha256,
+        string stagingArchivePath,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stagingArchivePath);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(archivePath))
+            throw new FileNotFoundException("The user-supplied offline archive was not found.", archivePath);
+
+        await using var source = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, true);
+        await using var destination = new FileStream(stagingArchivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024, true);
+        var buffer = new byte[1024 * 1024];
+        using var sha = SHA256.Create();
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            sha.TransformBlock(buffer, 0, read, null, 0);
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+        sha.TransformFinalBlock([], 0, 0);
+        await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+        var actual = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+            throw new CryptographicException("The offline archive SHA-256 does not match the catalog.");
+    }
+}
+
 public interface ISetupPackageLocationProvider
 {
     string GetToolsRoot();
@@ -68,6 +112,8 @@ public sealed class CatalogSetupArchiveSource : ISetupArchiveSource
 
         var matched = _catalog.Packages.Any(package =>
             package.ExecutionEnabled &&
+            package.SourceType == "network" &&
+            package.ArchiveUri is not null &&
             string.Equals(archiveUri.AbsoluteUri, package.ArchiveUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
         if (!matched)
             throw new InvalidOperationException("Package archive URL is not approved by the catalog.");
@@ -106,6 +152,146 @@ public sealed class CatalogSetupArchiveSource : ISetupArchiveSource
     }
 }
 
+public sealed class OfflineArchiveSetupPackageInstallerExecutor : IToolExecutor
+{
+    private readonly AuthorizationService _authorizationService;
+    private readonly SetupPackageCatalog _catalog;
+    private readonly ISetupOfflineArchiveSource _archiveSource;
+    private readonly ISetupPackageLocationProvider _locationProvider;
+    private readonly IClock _clock;
+
+    public OfflineArchiveSetupPackageInstallerExecutor(
+        AuthorizationService authorizationService,
+        SetupPackageCatalog catalog,
+        ISetupOfflineArchiveSource? archiveSource = null,
+        ISetupPackageLocationProvider? locationProvider = null,
+        IClock? clock = null)
+    {
+        _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _archiveSource = archiveSource ?? new LocalSetupOfflineArchiveSource();
+        _locationProvider = locationProvider ?? new CurrentUserSetupPackageLocationProvider();
+        _clock = clock ?? SystemClock.Instance;
+    }
+
+    public string ToolId => "setup.install_offline_archive";
+
+    public async Task<ExecutionReceiptDto> ExecuteAsync(
+        VerifiedAuthorization authorization,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(authorization);
+        cancellationToken.ThrowIfCancellationRequested();
+        var startedAt = _clock.UtcNow.ToString("O");
+        _authorizationService.Consume(authorization, authorization.StepId);
+
+        if (!authorization.CanonicalArgs.TryGetValue("package_id", out var packageIdValue)
+            || packageIdValue is not string packageId
+            || !_catalog.TryResolve(packageId, out var package)
+            || package is null
+            || package.SourceType != "offline"
+            || !authorization.CanonicalArgs.TryGetValue("archive_path", out var archivePathValue)
+            || archivePathValue is not string archivePath
+            || !authorization.CanonicalArgs.TryGetValue("archive_sha256", out var shaValue)
+            || shaValue is not string sha
+            || !string.Equals(sha, package.ArchiveSha256, StringComparison.OrdinalIgnoreCase)
+            || !authorization.CanonicalArgs.TryGetValue("install_path", out var installPathValue)
+            || installPathValue is not string signedInstallPath
+            || !string.Equals(signedInstallPath, $"%LOCALAPPDATA%\\Jarvis\\Tools\\{package.PackageId}", StringComparison.Ordinal))
+        {
+            return Failure(authorization, startedAt, "Signed offline archive arguments do not match the catalog entry.");
+        }
+
+        var installPath = _locationProvider.GetInstallPath(package.PackageId);
+        var stagingPath = Path.Combine(_locationProvider.GetToolsRoot(), $".setup-{package.PackageId}-{Guid.NewGuid():N}");
+        var stagedArchivePath = Path.Combine(_locationProvider.GetToolsRoot(), $"jarvis-{package.PackageId}-{Guid.NewGuid():N}.zip");
+        try
+        {
+            if (Directory.Exists(installPath) || File.Exists(installPath))
+                return Failure(authorization, startedAt, "The package already exists at the approved install destination.");
+            if (!SetupPackageCatalog.IsWithinJarvisToolsRoot(installPath, _locationProvider.GetToolsRoot()))
+                return Failure(authorization, startedAt, "The package install destination is outside the Jarvis Tools root.");
+
+            Directory.CreateDirectory(_locationProvider.GetToolsRoot());
+            await _archiveSource.VerifyAndStageAsync(archivePath, package.ArchiveSha256, stagedArchivePath, cancellationToken).ConfigureAwait(false);
+            Directory.CreateDirectory(stagingPath);
+            await ExtractArchiveAsync(stagedArchivePath, stagingPath, package.ArchiveRoot, cancellationToken).ConfigureAwait(false);
+
+            var stagedPackage = string.Equals(package.ArchiveRoot, ".", StringComparison.Ordinal)
+                ? stagingPath
+                : Path.Combine(stagingPath, package.ArchiveRoot);
+            if (!Directory.Exists(stagedPackage))
+                return Failure(authorization, startedAt, "The approved archive root was not present in the offline archive.");
+            foreach (var launcher in package.InstallLaunchers)
+            {
+                if (!File.Exists(Path.Combine(stagedPackage, launcher.Replace('/', Path.DirectorySeparatorChar))))
+                    return Failure(authorization, startedAt, $"Catalog launcher '{launcher}' was absent from the offline archive.");
+            }
+
+            Directory.Move(stagedPackage, installPath);
+            return new ExecutionReceiptDto(1, authorization.StepId, authorization.AuthId, startedAt,
+                _clock.UtcNow.ToString("O"), 0, true,
+                $"Installed catalog package '{package.PackageId}' from a verified offline archive.",
+                string.Empty);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or CryptographicException
+            or ArgumentException
+            or NotSupportedException)
+        {
+            return Failure(authorization, startedAt, $"Offline package installation failed: {exception.Message}");
+        }
+        finally
+        {
+            if (File.Exists(stagedArchivePath))
+                File.Delete(stagedArchivePath);
+            if (Directory.Exists(stagingPath))
+                Directory.Delete(stagingPath, recursive: true);
+        }
+    }
+
+    private static Task ExtractArchiveAsync(string archivePath, string stagingPath, string archiveRoot, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var archive = ZipFile.OpenRead(archivePath);
+        foreach (var entry in archive.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var entryPath = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+            if (entryPath.StartsWith(@"..\" , StringComparison.Ordinal)
+                || entryPath.Contains(@"\..\" , StringComparison.Ordinal)
+                || entryPath.EndsWith(@"\.." , StringComparison.Ordinal)
+                || entryPath.Contains(':'))
+            {
+                throw new InvalidDataException("The offline archive contains an unsafe path.");
+            }
+
+            var target = Path.GetFullPath(Path.Combine(stagingPath, entryPath));
+            if (!target.StartsWith(Path.TrimEndingDirectorySeparator(stagingPath) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The offline archive escaped the staging directory.");
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(target);
+                continue;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            entry.ExtractToFile(target, overwrite: false);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static ExecutionReceiptDto Failure(VerifiedAuthorization authorization, string startedAt, string error) =>
+        new(1, authorization.StepId, authorization.AuthId, startedAt, DateTimeOffset.UtcNow.ToString("O"),
+            1, false, string.Empty, error);
+}
+
 public sealed class SetupPackageInstallerExecutor : IToolExecutor
 {
     private readonly AuthorizationService _authorizationService;
@@ -137,6 +323,7 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
         ArgumentNullException.ThrowIfNull(authorization);
         cancellationToken.ThrowIfCancellationRequested();
         var startedAt = _clock.UtcNow.ToString("O");
+        _authorizationService.Consume(authorization, authorization.StepId);
 
         if (!TryReadArgs(authorization, out var package, out var installPath, out var error))
             return Failure(authorization, startedAt, error);
@@ -166,6 +353,8 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
                 return Failure(authorization, startedAt, "The package already exists at the approved install destination.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(installPath)!);
+            if (package.ArchiveUri is null)
+                return Failure(authorization, startedAt, "The catalog package is not network-approved.");
             await _archiveSource.DownloadAsync(package.ArchiveUri, archivePath, cancellationToken).ConfigureAwait(false);
             await VerifySha256Async(archivePath, package.ArchiveSha256, cancellationToken).ConfigureAwait(false);
 
@@ -229,6 +418,8 @@ public sealed class SetupPackageInstallerExecutor : IToolExecutor
         }
         package = resolved;
         if (!ReadString(authorization.CanonicalArgs, "archive_url", out var archiveUrl)
+            || package.SourceType != "network"
+            || package.ArchiveUri is null
             || !string.Equals(archiveUrl, package.ArchiveUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase)
             || !ReadString(authorization.CanonicalArgs, "archive_sha256", out var sha256)
             || !string.Equals(sha256, package.ArchiveSha256, StringComparison.OrdinalIgnoreCase)

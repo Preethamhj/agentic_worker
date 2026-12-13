@@ -2,7 +2,9 @@
   "schema_version": 1,
   "allowed_roots": [
     "%USERPROFILE%\\Documents\\Jarvis",
-    "%USERPROFILE%\\Desktop\\agentic worker"
+    "%USERPROFILE%\\Desktop\\agentic worker",
+    "%LOCALAPPDATA%\\Jarvis\\Tools",
+    "%LOCALAPPDATA%\\Jarvis\\Build"
   ],
   "forbidden_path_patterns": [
     "..",

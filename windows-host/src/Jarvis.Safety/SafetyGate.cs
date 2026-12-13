@@ -95,6 +95,16 @@ public sealed class SafetyGate : ISafetyGate
                     return new SafetyEvaluation(false, "high", pathVal.ErrorMessage);
                 }
             }
+            else if (jsonArgs.TryGetPropertyValue("archive_path", out var apNode) && apNode is JsonValue apValue
+                && apValue.TryGetValue<string>(out var ap))
+            {
+                var pathVal = _pathPolicy.ValidatePath(ap);
+                if (!pathVal.IsValid)
+                {
+                    await RecordPolicyValidationAsync(taskId, stepId, toolId, "unknown", "high", "high", false, pathVal.ErrorMessage, cancellationToken).ConfigureAwait(false);
+                    return new SafetyEvaluation(false, "high", pathVal.ErrorMessage);
+                }
+            }
         }
 
         var policyRisk = validation.PolicyRisk ?? _toolPolicy.GetPolicyRisk(toolId) ?? "medium";

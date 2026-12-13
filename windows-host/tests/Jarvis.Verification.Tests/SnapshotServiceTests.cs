@@ -54,6 +54,18 @@ public sealed class SnapshotServiceTests : IDisposable
         after.Entries.Single(entry => entry.Path == Path.GetFullPath(unchanged)).Sha256.Should().BeNull();
     }
 
+    [Fact]
+    public void Missing_Build_Watch_Scope_Allowed_For_Authorized_Target()
+    {
+        var missingRoot = Path.Combine(Path.GetTempPath(), $"jarvis-missing-{Guid.NewGuid():N}");
+        var target = Path.Combine(missingRoot, "index.html");
+
+        var before = new SnapshotService().Capture([missingRoot], authorizedTarget: target);
+
+        before.FailureReason.Should().BeNull();
+        before.Entries.Should().BeEmpty();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

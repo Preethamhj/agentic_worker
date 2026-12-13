@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -30,12 +33,168 @@ public partial class BrowserWorkspace : UserControl
     private BrowserKnowledgeSpace? _activeKnowledgeSpace;
     private CancellationTokenSource? _setupCancellation;
     private string? _setupPlanPackageId;
+    private TcpListener? _previewListener;
+    private CancellationTokenSource? _previewCancellation;
+    private string? _previewProjectPath;
 
     /// <summary>Creates the browser workspace.</summary>
     public BrowserWorkspace()
     {
         InitializeComponent();
     }
+
+    private Task EnsurePreviewServerAsync(string projectPath)
+    {
+        if (_previewListener is not null
+            && string.Equals(_previewProjectPath, projectPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.CompletedTask;
+        }
+
+        StopPreviewServer();
+        var listener = new TcpListener(IPAddress.Loopback, 8001);
+        listener.Start();
+        _previewListener = listener;
+        _previewProjectPath = projectPath;
+        _previewCancellation = new CancellationTokenSource();
+        _ = ServePreviewAsync(listener, projectPath, _previewCancellation.Token);
+        return Task.CompletedTask;
+    }
+
+    private void StopPreviewServer()
+    {
+        _previewCancellation?.Cancel();
+        _previewCancellation?.Dispose();
+        _previewCancellation = null;
+        if (_previewListener is not null)
+        {
+            try
+            {
+                _previewListener.Stop();
+            }
+            finally
+            {
+                _previewListener = null;
+            }
+        }
+        _previewProjectPath = null;
+    }
+
+    private static async Task ServePreviewAsync(
+        TcpListener listener,
+        string projectPath,
+        CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+                await using var stream = client.GetStream();
+                var requestBuffer = new byte[4096];
+                var read = await stream.ReadAsync(requestBuffer.AsMemory(0, requestBuffer.Length), cancellationToken);
+                if (read == 0)
+                    continue;
+                var request = Encoding.ASCII.GetString(requestBuffer, 0, read);
+                var firstLine = request.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                var parts = firstLine?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var method = parts?.ElementAtOrDefault(0);
+                var target = parts?.ElementAtOrDefault(1);
+                if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase))
+                {
+                    await WritePreviewResponseAsync(stream, 405, "text/plain; charset=utf-8",
+                        Encoding.UTF8.GetBytes("Method not allowed"), cancellationToken);
+                    continue;
+                }
+
+                var relative = "/";
+                if (!string.IsNullOrEmpty(target)
+                    && Uri.TryCreate(target, UriKind.Relative, out var requestUri))
+                {
+                    relative = Uri.UnescapeDataString(requestUri.OriginalString.Split('?', 2)[0]);
+                }
+                relative = relative.TrimStart('/');
+                if (string.IsNullOrEmpty(relative))
+                    relative = "index.html";
+                relative = relative.Replace('/', Path.DirectorySeparatorChar);
+                var filePath = Path.GetFullPath(Path.Combine(projectPath, relative));
+                var projectPrefix = Path.TrimEndingDirectorySeparator(projectPath) + Path.DirectorySeparatorChar;
+                if (!filePath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase)
+                    || !File.Exists(filePath))
+                {
+                    await WritePreviewResponseAsync(stream, 404, "text/plain; charset=utf-8",
+                        Encoding.UTF8.GetBytes("Not found"), cancellationToken);
+                    continue;
+                }
+
+                await using var file = new FileStream(
+                    filePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite,
+                    1024 * 64,
+                    useAsync: true);
+                var body = new byte[checked((int)file.Length)];
+                await file.ReadExactlyAsync(body, cancellationToken);
+                await WritePreviewResponseAsync(stream, 200, GetPreviewContentType(filePath), body, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (SocketException)
+            {
+                break;
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static async Task WritePreviewResponseAsync(
+        NetworkStream stream,
+        int statusCode,
+        string contentType,
+        byte[] body,
+        CancellationToken cancellationToken)
+    {
+        var statusText = statusCode switch
+        {
+            200 => "OK",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            _ => "Error"
+        };
+        var headers = Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 {statusCode} {statusText}\r\n"
+            + $"Content-Type: {contentType}\r\n"
+            + $"Content-Length: {body.Length}\r\n"
+            + "Cache-Control: no-store\r\n"
+            + "Connection: close\r\n"
+            + "\r\n");
+        await stream.WriteAsync(headers, cancellationToken);
+        await stream.WriteAsync(body, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    private static string GetPreviewContentType(string filePath) =>
+        Path.GetExtension(filePath).ToLowerInvariant() switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".js" => "application/javascript; charset=utf-8",
+            ".json" => "application/json; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".gif" => "image/gif",
+            ".ico" => "image/x-icon",
+            _ => "application/octet-stream"
+        };
 
     /// <summary>Opens a validated web address in a new browser tab.</summary>
     public async Task<bool> OpenInNewTabAsync(Uri address)
@@ -49,6 +208,46 @@ public partial class BrowserWorkspace : UserControl
         }
 
         return await CreateTabAsync(normalized);
+    }
+
+    /// <summary>Opens an existing static-build entry file from the fixed Jarvis Build root.</summary>
+    public async Task<bool> OpenLocalBuildPreviewAsync(string projectId = "jarvis-site")
+    {
+        if (projectId.Length < 1
+            || projectId.Length > 64
+            || projectId.Any(character =>
+                !((character >= 'a' && character <= 'z')
+                  || (character >= '0' && character <= '9')
+                  || character == '-')))
+        {
+            ShowStatus("The build project ID is invalid.");
+            return false;
+        }
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var projectPath = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Build", projectId));
+        var entryPath = Path.Combine(projectPath, "index.html");
+        if (!File.Exists(entryPath))
+        {
+            ShowStatus("The static build entry file does not exist yet.");
+            return false;
+        }
+        var projectPrefix = Path.TrimEndingDirectorySeparator(projectPath) + Path.DirectorySeparatorChar;
+        if (!entryPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowStatus("The build preview is outside the isolated project root.");
+            return false;
+        }
+        try
+        {
+            await EnsurePreviewServerAsync(projectPath);
+            ShowStatus("Local build preview available at http://127.0.0.1:8001/");
+            return await CreateTabAsync(new Uri("http://127.0.0.1:8001/"));
+        }
+        catch (Exception exception)
+        {
+            ShowStatus($"Local build preview could not start: {exception.Message}");
+            return false;
+        }
     }
 
     /// <summary>Displays a status message in the browser workspace.</summary>
@@ -226,6 +425,7 @@ public partial class BrowserWorkspace : UserControl
     private void BrowserWorkspace_Unloaded(object sender, RoutedEventArgs e)
     {
         _chatCancellation?.Cancel();
+        StopPreviewServer();
         foreach (var tab in _browserTabs.Values.OfType<WebView2BrowserTab>())
             tab.InvalidateSearchObservation();
         ClearSnapshot("Snapshot cleared. Select Inspect page to capture the selected tab.");

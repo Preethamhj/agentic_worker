@@ -175,6 +175,53 @@ class BrowserSearchQueryResponseModel(BaseModel):
         return normalized
 
 
+class BuildFileModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    relative_path: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=100_000)
+
+    @field_validator("relative_path")
+    @classmethod
+    def validate_relative_path(cls, value: str) -> str:
+        normalized = value.replace("\\", "/").strip()
+        if (
+            not normalized
+            or normalized.startswith("/")
+            or ":" in normalized
+            or any(part in {"", ".", ".."} for part in normalized.split("/"))
+        ):
+            raise ValueError("Build file paths must be safe relative paths.")
+        return normalized
+
+
+class BuildPlanModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["plan", "clarify"]
+    project_id: str | None = Field(default=None, pattern=r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
+    entry_file: str | None = Field(default=None, max_length=120)
+    files: list[BuildFileModel] = Field(default_factory=list, max_length=12)
+    message: str = Field(default="", max_length=240)
+
+    @model_validator(mode="after")
+    def validate_plan(self) -> "BuildPlanModel":
+        if self.status == "clarify":
+            if not self.message.strip() or self.project_id is not None or self.files:
+                raise ValueError("Clarification plans cannot contain project files.")
+            return self
+        if self.project_id is None or not self.files:
+            raise ValueError("Build plans require a project ID and at least one file.")
+        if self.entry_file is None:
+            self.entry_file = "index.html"
+        paths = [item.relative_path for item in self.files]
+        if len(set(paths)) != len(paths):
+            raise ValueError("Build file paths must be unique.")
+        if self.entry_file not in paths:
+            raise ValueError("The build entry file must be included.")
+        return self
+
+
 class RiskModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

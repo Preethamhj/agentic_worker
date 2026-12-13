@@ -9,6 +9,50 @@ On 2026-12-09, a planning-only benchmark harness was added at `scripts/benchmark
 
 ## Web procedure framework
 
+## 2026-12-13 user-friendly workspace UI
+
+- Added left-side navigation and a session-card workspace.
+- Added selected-session state and copy actions for session, task summary, and evidence.
+- Prompt input now supports native paste/copy and Enter-to-submit.
+
+## 2026-12-13 static build agent foundation
+
+- Added a Build Agent tab and local static-build preview flow.
+- Added typed `build.write_file` and `build.verify_static` operations.
+- Added a validated Ollama static-web plan that may emit only HTML, CSS, and
+  JavaScript file content with safe relative paths.
+- Generated files are constrained to
+  `%LOCALAPPDATA%\Jarvis\Build\jarvis-site`.
+- Raw commands, arbitrary process arguments, package setup, and server launches
+  remain prohibited.
+- Tests and live builds are not yet run.
+- React/Vite and Python/FastAPI source scaffolds are generated for framework
+  requests, but Node.js and Python runtimes are not installed or launched by
+  the Build Agent. npm/Vite/Python execution requires a later offline runtime
+  catalog and typed process operation.
+- Multiple in-UI agent sessions are now supported by independent prompt,
+  cancellation, task-result, and session-ID state. A Sessions tab and Cancel
+  All action have been added; real concurrent end-to-end execution is unverified.
+
+## 2026-12-13 environment setup authorization repair
+
+- Added a catalog `source_type` for `network` and `offline` package archives.
+- Added typed `setup.install_offline_archive` support with user-supplied
+  archive paths, catalog SHA-256 matching and fixed launcher verification.
+- Added archive-path validation to SafetyGate and offline-install recognition
+  to authorization and verification.
+
+- Added `%LOCALAPPDATA%\Jarvis\Tools` to the maintained safety-policy roots.
+- Added `PathPolicy.FromSafetyPolicyFile` and wired the composition host to load
+  repository safety-policy roots.
+- Setup archive, PATH and verification executors now consume their signed
+  authorization records exactly once.
+- ADR-0020 now records the future package-installer and coding-agent boundary:
+  no raw model commands, exact catalog sources, fixed roots and independent
+  verification.
+- Work is in progress; Node.js and full Python catalog entries are not added
+  without verified URLs and SHA-256 hashes.
+
 Package-specific Flutter setup implementation has been removed. [ADR-0020](architecture/adr/ADR-0020-web-procedure-to-typed-operations.md) now proposes a package-neutral design: official web procedures are reviewed through the browser, converted into validated typed operations, constrained beneath the current user's Jarvis Tools root, approved and signed step by step, and independently verified. Raw model-generated commands remain forbidden.
 
 ## 2026-12-11 package-specific setup removal

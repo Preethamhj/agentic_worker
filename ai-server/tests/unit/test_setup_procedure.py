@@ -75,6 +75,36 @@ def test_flutter_catalog_setup_decomposition_includes_fixed_path_step() -> None:
     assert steps[1]["args"]["path"].endswith("\\flutter\\bin")
 
 
+def test_package_catalog_accepts_reviewed_offline_archive(tmp_path) -> None:
+    catalog = tmp_path / "packages.catalog.json"
+    catalog.write_text(
+        """
+        {
+          "schema_version": 1,
+          "packages": [{
+            "package_id": "offline_example",
+            "display_name": "Offline Example",
+            "version": "1.0.0",
+            "source_type": "offline",
+            "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "archive_root": "example",
+            "install_launchers": ["bin/example.exe"],
+            "adds_user_path": false,
+            "execution_enabled": true
+          }]
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    package = PackageCatalog.from_file(catalog).resolve("offline_example")
+
+    assert package is not None
+    assert package.source_type == "offline"
+    assert package.archive_url is None
+    assert package.archive_sha256 == "a" * 64
+
+
 def test_package_catalog_rejects_unapproved_package(tmp_path) -> None:
     catalog = tmp_path / "packages.catalog.json"
     catalog.write_text(
@@ -97,6 +127,7 @@ def test_package_catalog_resolves_fixed_install_arguments(tmp_path) -> None:
             "package_id": "example",
             "display_name": "Example",
             "version": "1.0.0",
+            "source_type": "network",
             "archive_url": "https://downloads.example.com/example-1.0.0.zip",
             "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "archive_root": "example",
@@ -153,6 +184,7 @@ def test_setup_plan_endpoint_returns_only_typed_operations(monkeypatch, tmp_path
             "package_id": "example",
             "display_name": "Example",
             "version": "1.0.0",
+            "source_type": "network",
             "archive_url": "https://downloads.example.com/example-1.0.0.zip",
             "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "archive_root": "example",

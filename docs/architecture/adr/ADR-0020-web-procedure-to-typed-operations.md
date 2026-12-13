@@ -39,3 +39,21 @@ Jarvis may need to help users install software or configure a developer tool. Pa
 - Vendor documentation changes can update a reviewed procedure, but do not change the safety boundary.
 - Exact download integrity and result state remain mandatory.
 - Initial implementation requires a package catalog, structured setup schemas, plan validation, and dedicated executors.
+
+## Environment setup amendment
+
+Status: Proposed
+
+Package installation is generalized through a reviewed catalog entry, not through
+vendor-specific model behavior or arbitrary commands. Future package families
+must declare an installer kind, fixed install root, launchers, network/source
+policy, checksum, PATH behavior and independent verification collectors.
+
+The initial implementation boundary remains:
+
+- ZIP archives use `setup.install_archive`.
+- Full installers may be added only as a separate typed operation.
+- Download hosts and offline artifact paths require exact catalog approval.
+- Every operation remains separately approved and signed.
+- Every executor consumes its authorization exactly once.
+- Independent verification remains authoritative and may not read executor output.

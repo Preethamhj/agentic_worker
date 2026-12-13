@@ -41,6 +41,7 @@ public sealed class SetupCatalogTests
                 "package_id": "example",
                 "display_name": "Example",
                 "version": "1.0.0",
+                "source_type": "network",
                 "archive_url": "https://downloads.example.com/example-1.0.0.zip",
                 "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "archive_root": "example",
@@ -80,5 +81,32 @@ public sealed class SetupCatalogTests
             destination,
             @"C:\Users\test\AppData\Local\Jarvis\Tools")
             .Should().BeFalse();
+    }
+
+    [Fact]
+    public void Catalog_accepts_reviewed_offline_archive()
+    {
+        var catalog = SetupPackageCatalog.FromJson(
+            """
+            {
+              "schema_version": 1,
+              "packages": [{
+                "package_id": "offline_example",
+                "display_name": "Offline Example",
+                "version": "1.0.0",
+                "source_type": "offline",
+                "archive_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "archive_root": "example",
+                "install_launchers": ["bin/example.exe"],
+                "adds_user_path": false,
+                "execution_enabled": true
+              }]
+            }
+            """);
+
+        catalog.TryResolve("offline_example", out var package).Should().BeTrue();
+        package!.SourceType.Should().Be("offline");
+        package.ArchiveUri.Should().BeNull();
+        package.ArchiveSha256.Should().Be("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     }
 }

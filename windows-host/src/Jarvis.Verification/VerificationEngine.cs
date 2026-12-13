@@ -31,7 +31,8 @@ public sealed class VerificationEngine : IVerifier
     private readonly IScheduledTaskEvidenceCollector _scheduledTaskCollector;
     private readonly TimeSpan _evidenceWindow;
     private readonly object _nonceLock = new();
-    private readonly HashSet<string> _verifiedNonces = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _verifiedEvidence = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _verifiedAuthorizationNonces = new(StringComparer.Ordinal);
 
     public VerificationEngine(
         IAuthorizationVerifier authorizationVerifier,
@@ -79,12 +80,25 @@ public sealed class VerificationEngine : IVerifier
     {
         ArgumentNullException.ThrowIfNull(authorization);
         cancellationToken.ThrowIfCancellationRequested();
-        var isFilesystemMutation = authorization.ToolId is "fs.create_file" or "fs.create_folder" or "setup.install_archive";
-        var targetArgumentName = authorization.ToolId == "setup.install_archive" ? "install_path" : "path";
+        var isFilesystemMutation = authorization.ToolId is "fs.create_file" or "fs.create_folder" or "setup.install_archive" or "setup.install_offline_archive" or "build.write_file";
+        var targetArgumentName = authorization.ToolId is "setup.install_archive" or "setup.install_offline_archive"
+            ? "install_path"
+            : authorization.ToolId == "build.write_file"
+                ? "relative_path"
+                : "path";
         var target = isFilesystemMutation
             && authorization.CanonicalArgs.TryGetValue(targetArgumentName, out var path)
             && path is string targetPath
-                ? targetPath
+                ? authorization.ToolId == "build.write_file"
+                    && authorization.CanonicalArgs.TryGetValue("project_id", out var projectId)
+                    && projectId is string buildProjectId
+                        ? Path.GetFullPath(Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Jarvis",
+                            "Build",
+                            buildProjectId,
+                            targetPath.Replace('/', Path.DirectorySeparatorChar)))
+                        : targetPath
                 : null;
         var snapshot = isFilesystemMutation
             ? _snapshots.Capture(
@@ -128,16 +142,30 @@ public sealed class VerificationEngine : IVerifier
         var authorizationVerified = false;
         if (triggerIsValid)
         {
-            try
+            lock (_nonceLock)
             {
-                await _authorizationVerifier.VerifyAndMarkVerifiedAsync(authorization, cancellationToken).ConfigureAwait(false);
-                authorizationVerified = true;
-                stages.Add(Stage(2, "Authorization", true, "Signed authorization was consumed, unexpired, and atomically marked verified."));
+                if (_verifiedAuthorizationNonces.Contains(authorization.Nonce))
+                    authorizationVerified = true;
             }
-            catch (AuthorizationVerificationException ex)
+            if (authorizationVerified)
             {
-                reasons.Add(ex.Message);
-                stages.Add(Stage(2, "Authorization", false, ex.Message));
+                stages.Add(Stage(2, "Authorization", true, "Signed authorization was already consumed and remains valid for this verification retry."));
+            }
+            else
+            {
+                try
+                {
+                    await _authorizationVerifier.VerifyAndMarkVerifiedAsync(authorization, cancellationToken).ConfigureAwait(false);
+                    authorizationVerified = true;
+                    lock (_nonceLock)
+                        _verifiedAuthorizationNonces.Add(authorization.Nonce);
+                    stages.Add(Stage(2, "Authorization", true, "Signed authorization was consumed, unexpired, and atomically marked verified."));
+                }
+                catch (AuthorizationVerificationException ex)
+                {
+                    reasons.Add(ex.Message);
+                    stages.Add(Stage(2, "Authorization", false, ex.Message));
+                }
             }
         }
         else
@@ -224,12 +252,23 @@ public sealed class VerificationEngine : IVerifier
         }
 
         var sideEffectOutcome = "PASSED";
-        if (authorization.ToolId is "fs.create_file" or "fs.create_folder")
+        if (authorization.ToolId is "fs.create_file" or "fs.create_folder" or "build.write_file")
         {
             var beforeEntries = token.BeforeSnapshots.ToDictionary(entry => entry.Path, StringComparer.OrdinalIgnoreCase);
             var targetPath = authorization.CanonicalArgs.TryGetValue("path", out var path) && path is string target
                 ? target
-                : null;
+                : authorization.ToolId == "build.write_file"
+                    && authorization.CanonicalArgs.TryGetValue("project_id", out var buildProjectId)
+                    && buildProjectId is string projectId
+                    && authorization.CanonicalArgs.TryGetValue("relative_path", out var buildRelative)
+                    && buildRelative is string relativePath
+                        ? Path.GetFullPath(Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Jarvis",
+                            "Build",
+                            projectId,
+                            relativePath.Replace('/', Path.DirectorySeparatorChar)))
+                        : null;
             var afterSnapshot = _snapshots.Capture(
                 authorization.WatchScopes,
                 cancellationToken,
@@ -310,7 +349,9 @@ public sealed class VerificationEngine : IVerifier
         out string detail)
     {
         if (authorization.ToolId is not (
-            "fs.create_file" or "fs.create_folder" or "fs.search_files" or "app.launch" or "task.schedule_reminder"))
+            "fs.create_file" or "fs.create_folder" or "fs.search_files" or "app.launch" or "task.schedule_reminder"
+            or "setup.install_archive" or "setup.install_offline_archive" or "setup.add_user_path" or "setup.verify_install"
+            or "build.write_file" or "build.verify_static"))
         {
             detail = $"Unsupported verifier tool '{authorization.ToolId}'.";
             return false;
@@ -334,6 +375,16 @@ public sealed class VerificationEngine : IVerifier
                 || authorization.WatchScopes.Count == 0)
             {
                 detail = "Signed authorization is missing a target path or watch scope.";
+                return false;
+            }
+        }
+        else if (authorization.ToolId is "build.write_file" or "build.verify_static")
+        {
+            if (!authorization.CanonicalArgs.TryGetValue("project_id", out var projectId)
+                || projectId is not string
+                || authorization.WatchScopes.Count == 0)
+            {
+                detail = "Signed build authorization is missing a project ID or watch scope.";
                 return false;
             }
         }
@@ -539,13 +590,57 @@ public sealed class VerificationEngine : IVerifier
         StepToken token,
         CancellationToken cancellationToken)
     {
-        if (authorization.ToolId is "setup.install_archive" or "setup.verify_install")
+        if (authorization.ToolId is "setup.install_archive" or "setup.install_offline_archive" or "setup.verify_install")
         {
             return CollectSetupInstallEvidence(authorization, cancellationToken);
         }
         if (authorization.ToolId == "setup.add_user_path")
         {
             return CollectSetupUserPathEvidence(authorization, cancellationToken);
+        }
+        if (authorization.ToolId is "build.write_file" or "build.verify_static")
+        {
+            if (!authorization.CanonicalArgs.TryGetValue("project_id", out var projectIdValue)
+                || projectIdValue is not string projectId)
+            {
+                return new IndependentEvidenceObservation(
+                    "file_exists", nameof(FileEvidenceCollector),
+                    new Dictionary<string, object?> { ["exists"] = false },
+                    false, "Build authorization is missing the project ID.");
+            }
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var projectPath = Path.GetFullPath(Path.Combine(localAppData, "Jarvis", "Build", projectId));
+            var relativePath = authorization.ToolId == "build.write_file"
+                && authorization.CanonicalArgs.TryGetValue("relative_path", out var relativeValue)
+                && relativeValue is string writeRelative
+                    ? writeRelative
+                    : authorization.CanonicalArgs.TryGetValue("entry_file", out var entryValue)
+                        && entryValue is string entryRelative
+                        ? entryRelative
+                        : string.Empty;
+            var outputPath = string.IsNullOrEmpty(relativePath)
+                ? projectPath
+                : Path.GetFullPath(Path.Combine(projectPath, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+            var exists = File.Exists(outputPath);
+            var reparse = exists && (File.GetAttributes(outputPath) & FileAttributes.ReparsePoint) != 0;
+            var match = exists && !reparse && outputPath.StartsWith(
+                Path.TrimEndingDirectorySeparator(projectPath) + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase);
+            return new IndependentEvidenceObservation(
+                "file_exists",
+                nameof(FileEvidenceCollector),
+                new Dictionary<string, object?>
+                {
+                    ["project_id"] = projectId,
+                    ["relative_path"] = relativePath,
+                    ["path"] = outputPath,
+                    ["exists"] = exists,
+                    ["is_reparse_point"] = reparse
+                },
+                match,
+                match
+                    ? "The static build file exists in the isolated project workspace."
+                    : "The static build file is absent or is a reparse point.");
         }
 
         if (authorization.ToolId is "fs.create_file" or "fs.create_folder")
@@ -654,11 +749,13 @@ public sealed class VerificationEngine : IVerifier
 
         lock (_nonceLock)
         {
-            if (!_verifiedNonces.Add(token.Nonce))
+            if (_verifiedEvidence.TryGetValue(token.Nonce, out var usedAuthId)
+                && !string.Equals(usedAuthId, evidence.StepId, StringComparison.Ordinal))
             {
-                detail = "Evidence nonce has already been used.";
+                detail = "Evidence nonce has already been used for a different verification.";
                 return false;
             }
+            _verifiedEvidence[token.Nonce] = evidence.StepId;
         }
 
         detail = "Evidence timestamp, nonce binding, and SHA-256 record hash are valid.";
@@ -749,6 +846,17 @@ public sealed class VerificationEngine : IVerifier
             var allowed = kind == "created"
                 && authorization.AllowedEffects.Any(effect =>
                     string.Equals(effect, $"create:{path}", StringComparison.OrdinalIgnoreCase));
+            if (!allowed
+                && kind == "modified"
+                && authorization.ToolId is "build.write_file")
+            {
+                allowed = authorization.AllowedEffects.Any(effect =>
+                    effect.StartsWith("create:", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        Path.GetFullPath(effect["create:".Length..]),
+                        path,
+                        StringComparison.OrdinalIgnoreCase));
+            }
             if (!allowed && kind == "modified" && before!.IsDirectory && current!.IsDirectory)
             {
                 allowed = authorization.AllowedEffects
@@ -768,7 +876,9 @@ public sealed class VerificationEngine : IVerifier
             if (!effect.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 continue;
             var expectedPath = Path.GetFullPath(effect[prefix.Length..]);
-            if (!createdPaths.Contains(expectedPath))
+            var observedReplacement = authorization.ToolId == "build.write_file"
+                && afterEntries.ContainsKey(expectedPath);
+            if (!createdPaths.Contains(expectedPath) && !observedReplacement)
                 reasons.Add($"Authorized creation was not observed as a new side effect: {expectedPath}");
         }
 

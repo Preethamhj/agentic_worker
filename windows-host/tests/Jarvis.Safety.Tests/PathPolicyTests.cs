@@ -130,6 +130,32 @@ public class PathPolicyTests
     }
 
     [Fact]
+    public void SafetyPolicy_Loads_Jarvis_Tools_Root()
+    {
+        var policyFile = Path.Combine(TempRoot, "safety.policy.json");
+        File.WriteAllText(
+            policyFile,
+            """
+            {
+              "allowed_roots": [
+                "%LOCALAPPDATA%\\Jarvis\\Tools"
+              ]
+            }
+            """);
+
+        var policy = PathPolicy.FromSafetyPolicyFile(policyFile);
+        var toolsRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Jarvis",
+            "Tools");
+        var packagePath = Path.Combine(toolsRoot, "nodejs");
+
+        policy.ValidatePath(packagePath).IsValid.Should().BeTrue();
+
+        File.Delete(policyFile);
+    }
+
+    [Fact]
     public void Configured_Root_Rejects_Broad_And_System_Locations()
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

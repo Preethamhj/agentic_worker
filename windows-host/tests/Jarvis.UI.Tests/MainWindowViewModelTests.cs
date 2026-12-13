@@ -13,6 +13,85 @@ namespace Jarvis.UI.Tests;
 public sealed class MainWindowViewModelTests
 {
     [Fact]
+    public async Task RunPromptAsync_Selects_And_Copies_Independent_Session()
+    {
+        var session = new FakeJarvisSession();
+        var viewModel = new MainWindowViewModel(
+            new FakeJarvisSessionFactory(session),
+            new WpfApprovalHandler(new InlineDispatcher(), new NoOpDialogs()),
+            new WpfEscalationHandler(new InlineDispatcher(), new NoOpDialogs()));
+
+        await viewModel.RunPromptAsync("find documents");
+
+        viewModel.SelectedAgentSession.Should().NotBeNull();
+        viewModel.SelectedAgentSession!.Prompt.Should().Be("find documents");
+        viewModel.SelectedAgentSession.GetCopyText().Should().Contain("Session:");
+        viewModel.SelectedAgentSession.GetCopyText().Should().Contain("find documents");
+    }
+
+    [Fact]
+    public async Task RunPromptAsync_Allows_Concurrent_Sessions()
+    {
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstFinish = new TaskCompletionSource<TaskOrchestratorResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondFinish = new TaskCompletionSource<TaskOrchestratorResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sessionCount = 0;
+        var factory = new ConcurrentFakeSessionFactory(
+            () =>
+            {
+                var current = Interlocked.Increment(ref sessionCount);
+                return current == 1
+                    ? new FakeJarvisSession
+                    {
+                        Run = async _ =>
+                        {
+                            firstStarted.SetResult();
+                            return await firstFinish.Task;
+                        }
+                    }
+                    : new FakeJarvisSession
+                    {
+                        Run = async _ =>
+                        {
+                            secondStarted.SetResult();
+                            return await secondFinish.Task;
+                        }
+                    };
+            });
+        var viewModel = new MainWindowViewModel(
+            factory,
+            new WpfApprovalHandler(new InlineDispatcher(), new NoOpDialogs()),
+            new WpfEscalationHandler(new InlineDispatcher(), new NoOpDialogs()));
+
+        var first = viewModel.RunPromptAsync("first task");
+        var second = viewModel.RunPromptAsync("second task");
+
+        await Task.WhenAll(firstStarted.Task, secondStarted.Task);
+        viewModel.AgentSessions.Should().HaveCount(2);
+
+        firstFinish.SetResult(factory.FirstSession.Result);
+        secondFinish.SetResult(factory.SecondSession!.Result);
+        await Task.WhenAll(first, second);
+
+        viewModel.IsRunning.Should().BeFalse();
+        viewModel.AgentSessions.Should().OnlyContain(session => session.Status is "Completed" or "Failed");
+    }
+    [Fact]
+    public async Task RunBuildAsync_Sends_Static_Web_Request_To_Shared_Host()
+    {
+        var session = new FakeJarvisSession();
+        var viewModel = new MainWindowViewModel(
+            new FakeJarvisSessionFactory(session),
+            new WpfApprovalHandler(new InlineDispatcher(), new NoOpDialogs()),
+            new WpfEscalationHandler(new InlineDispatcher(), new NoOpDialogs()));
+
+        await viewModel.RunBuildAsync("build a portfolio website");
+
+        viewModel.BuildStatus.Should().Contain("completed");
+        session.Prompt.Should().Be("build a portfolio website");
+    }
+    [Fact]
     public async Task RunPromptAsync_Shows_Progress_While_Session_Is_Running()
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -254,6 +333,35 @@ public sealed class MainWindowViewModelTests
 
         search.Address!.Query.Should().Contain("original%20search");
         search.StatusMessage.Should().Be("Ollama is unavailable.");
+    }
+
+    private sealed class ConcurrentFakeSessionFactory : IJarvisSessionFactory
+    {
+        private readonly Func<FakeJarvisSession> _create;
+
+        public ConcurrentFakeSessionFactory(Func<FakeJarvisSession> create)
+        {
+            _create = create;
+        }
+
+        public FakeJarvisSession? FirstSession { get; private set; }
+        public FakeJarvisSession? SecondSession { get; private set; }
+
+        public JarvisSettingsSnapshot ReadSettings() =>
+            new(["C:\\Jarvis\\workspace"], "configured-model", ["Doctor: PASS"]);
+
+        public Task<IJarvisSession> StartAsync(
+            IApprovalHandler approvalHandler,
+            IEscalationHandler escalationHandler,
+            CancellationToken cancellationToken = default)
+        {
+            var session = _create();
+            if (FirstSession is null)
+                FirstSession = session;
+            else
+                SecondSession = session;
+            return Task.FromResult<IJarvisSession>(session);
+        }
     }
 
     private sealed class FakeJarvisSessionFactory(FakeJarvisSession session) : IJarvisSessionFactory

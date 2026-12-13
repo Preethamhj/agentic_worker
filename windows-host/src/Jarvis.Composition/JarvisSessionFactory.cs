@@ -46,7 +46,8 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
         if (string.IsNullOrWhiteSpace(modelName))
             throw new InvalidDataException($"The configured model name in '{settingsPath}' is empty.");
 
-        var pathPolicy = new PathPolicy();
+        var pathPolicy = PathPolicy.FromSafetyPolicyFile(
+            Path.Combine(_repositoryRoot, "config", "safety.policy.json"));
         var pythonPath = Path.Combine(_repositoryRoot, "ai-server", ".venv", "Scripts", "python.exe");
         var doctorResults = new[]
         {
@@ -143,7 +144,8 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                 reminderDataLocation: reminderLocation);
 
             var configDirectory = Path.Combine(_repositoryRoot, "config");
-            var pathPolicy = new PathPolicy();
+            var pathPolicy = PathPolicy.FromSafetyPolicyFile(
+                Path.Combine(configDirectory, "safety.policy.json"));
             var toolPolicy = ToolPolicy.FromFile(
                 Path.Combine(configDirectory, "tools.registry.json"),
                 Path.Combine(configDirectory, "apps.allowlist.json"));
@@ -171,14 +173,25 @@ public sealed class JarvisSessionFactory : IJarvisSessionFactory
                     packageCatalog,
                     new CatalogSetupArchiveSource(packageCatalog),
                     setupLocationProvider),
+                new OfflineArchiveSetupPackageInstallerExecutor(
+                    authorizationService,
+                    packageCatalog,
+                    locationProvider: setupLocationProvider),
                 new SetupUserPathExecutor(
                     authorizationService,
                     packageCatalog,
                     new WindowsUserPathStore(),
                     setupLocationProvider),
                 new SetupVerifyInstallExecutor(
+                    authorizationService,
                     packageCatalog,
-                    setupLocationProvider)
+                    setupLocationProvider),
+                new StaticBuildWriteFileExecutor(
+                    authorizationService,
+                    new CurrentUserStaticBuildLocationProvider()),
+                new StaticBuildVerifyExecutor(
+                    authorizationService,
+                    new CurrentUserStaticBuildLocationProvider())
             };
             var stepExecutor = new AuthorizedStepExecutor(authorizationService, executors, toolPolicy);
             var sessionId = $"session-{Guid.NewGuid():N}"[..12];

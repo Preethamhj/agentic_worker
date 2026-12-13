@@ -35,6 +35,7 @@ public sealed class SetupUserPathExecutor : IToolExecutor
         ArgumentNullException.ThrowIfNull(authorization);
         cancellationToken.ThrowIfCancellationRequested();
         var startedAt = _clock.UtcNow.ToString("O");
+        _authorizationService.Consume(authorization, authorization.StepId);
         var packageId = ReadString(authorization.CanonicalArgs, "package_id");
         var signedPath = ReadString(authorization.CanonicalArgs, "path");
         if (!_catalog.TryResolve(packageId, out var package) || package is null || !package.AddsUserPath)
@@ -84,15 +85,18 @@ public sealed class SetupUserPathExecutor : IToolExecutor
 
 public sealed class SetupVerifyInstallExecutor : IToolExecutor
 {
+    private readonly AuthorizationService _authorizationService;
     private readonly SetupPackageCatalog _catalog;
     private readonly ISetupPackageLocationProvider _locationProvider;
     private readonly IClock _clock;
 
     public SetupVerifyInstallExecutor(
+        AuthorizationService authorizationService,
         SetupPackageCatalog catalog,
         ISetupPackageLocationProvider? locationProvider = null,
         IClock? clock = null)
     {
+        _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _locationProvider = locationProvider ?? new CurrentUserSetupPackageLocationProvider();
         _clock = clock ?? SystemClock.Instance;
@@ -107,6 +111,7 @@ public sealed class SetupVerifyInstallExecutor : IToolExecutor
         ArgumentNullException.ThrowIfNull(authorization);
         cancellationToken.ThrowIfCancellationRequested();
         var startedAt = _clock.UtcNow.ToString("O");
+        _authorizationService.Consume(authorization, authorization.StepId);
         var packageId = ReadString(authorization.CanonicalArgs, "package_id");
         var signedInstallPath = ReadString(authorization.CanonicalArgs, "install_path");
         if (!_catalog.TryResolve(packageId, out var package) || package is null)

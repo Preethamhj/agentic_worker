@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Jarvis.Safety;
@@ -30,6 +31,34 @@ public sealed class PathPolicy
     private readonly List<string> _allowedRoots = new();
 
     public IReadOnlyList<string> AllowedRoots => _allowedRoots.AsReadOnly();
+
+    /// <summary>Loads the repository safety-policy roots and expands environment variables.</summary>
+    public static PathPolicy FromSafetyPolicyFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("allowed_roots", out var allowedRootsElement)
+            || allowedRootsElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("Invalid safety policy: allowed_roots must be an array.");
+        }
+
+        var roots = new List<string>();
+        foreach (var allowedRoot in allowedRootsElement.EnumerateArray())
+        {
+            if (allowedRoot.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(allowedRoot.GetString()))
+            {
+                throw new InvalidDataException("Safety policy roots must be non-empty strings.");
+            }
+            roots.Add(allowedRoot.GetString()!);
+        }
+        if (roots.Count == 0)
+            throw new InvalidDataException("Safety policy must contain at least one allowed root.");
+        return new PathPolicy(roots);
+    }
 
     public PathPolicy(IEnumerable<string>? allowedRoots = null)
     {

@@ -73,6 +73,12 @@ def plan_setup_procedure(request: SetupProcedureRequestModel) -> SetupProcedureR
             package_id=request.package_id,
             message="This package is cataloged for procedure planning only; live download/execution is not network-approved.",
         )
+    if package.source_type == "offline":
+        return SetupProcedureResponseModel(
+            status="unsupported",
+            package_id=request.package_id,
+            message="This package requires a user-supplied offline archive; provide the exact artifact through the setup workflow.",
+        )
 
     prompt = (
         "Convert an explicitly approved software procedure into a bounded typed setup plan.\n"

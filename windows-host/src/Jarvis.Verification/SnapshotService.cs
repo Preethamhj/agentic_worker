@@ -79,6 +79,13 @@ public sealed class SnapshotService
                 }
                 else
                 {
+                    if (authorizedTarget is not null
+                        && Path.GetFullPath(authorizedTarget).StartsWith(
+                            Path.TrimEndingDirectorySeparator(fullScope) + Path.DirectorySeparatorChar,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
                     return new SnapshotCaptureResult(entries.Values.ToArray(), false, $"Watch scope does not exist: {fullScope}");
                 }
             }

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Jarvis.Browser.Core;
 using Jarvis.Composition;
@@ -23,6 +24,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _progressMessage = string.Empty;
     private string _prompt = string.Empty;
     private CancellationTokenSource? _currentTaskCancellation;
+    private readonly object _activeRunsLock = new();
+    private readonly Dictionary<string, CancellationTokenSource> _activeRuns = new(StringComparer.Ordinal);
+    private AgentSessionViewModel? _selectedAgentSession;
+    private string _buildStatus = "Enter a website request and use Build.";
     private GoogleGmailMessage? _selectedMail;
     private MailResultViewModel? _mailDetail;
 
@@ -102,6 +107,23 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         private set => SetProperty(ref _progressMessage, value);
     }
 
+    /// <summary>Independent active or completed agent sessions shown by the host.</summary>
+    public ObservableCollection<AgentSessionViewModel> AgentSessions { get; } = [];
+
+    /// <summary>Session currently selected in the Sessions workspace.</summary>
+    public AgentSessionViewModel? SelectedAgentSession
+    {
+        get => _selectedAgentSession;
+        set => SetProperty(ref _selectedAgentSession, value);
+    }
+
+    /// <summary>Build status shown by the dedicated application builder surface.</summary>
+    public string BuildStatus
+    {
+        get => _buildStatus;
+        private set => SetProperty(ref _buildStatus, value);
+    }
+
     /// <summary>Read-only history projection for the history tab.</summary>
     public HistoryViewModel History { get; private set; }
 
@@ -140,9 +162,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (IsRunning)
-            throw new InvalidOperationException("A Jarvis task is already running.");
-
         if (_mailSearcher is not null && _mailSummarizer is not null
             && GmailPromptParser.IsExplainPrompt(prompt))
         {
@@ -156,12 +175,21 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        IsRunning = true;
-        ProgressMessage = "Starting the local AI server...";
-        ErrorMessage = null;
-        Task = null;
         using var taskCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _currentTaskCancellation = taskCancellation;
+        var sessionView = new AgentSessionViewModel(
+            $"session-{Guid.NewGuid():N}"[..12],
+            prompt);
+        lock (_activeRunsLock)
+        {
+            _activeRuns[sessionView.SessionId] = taskCancellation;
+            _currentTaskCancellation = taskCancellation;
+        }
+        AgentSessions.Insert(0, sessionView);
+        SelectedAgentSession = sessionView;
+        IsRunning = _activeRuns.Count > 0;
+        ProgressMessage = $"Starting agent session {sessionView.SessionId}...";
+        sessionView.Status = "Starting";
+        ErrorMessage = null;
         try
         {
             await using var session = await _sessionFactory.StartAsync(
@@ -169,30 +197,67 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 _escalationHandler,
                 taskCancellation.Token);
             ProgressMessage = "Planning and processing your request. Approval may be required.";
+            sessionView.Status = "Planning";
             var result = await session.RunTaskAsync(prompt, taskCancellation.Token);
             var history = session.ReadHistory(result.TaskId);
-            Task = new TaskViewModel(result, history.StateTransitions);
-            History = new HistoryViewModel(
-                history.StateTransitions,
-                history.PolicyValidations,
-                history.ApprovalDecisions,
-                history.Verifications,
-                history.LegacySafetyDecisions);
-            OnPropertyChanged(nameof(History));
+            var taskView = new TaskViewModel(result, history.StateTransitions);
+            sessionView.Task = taskView;
+            sessionView.Status = result.FinalState.ToString();
+            Task = taskView;
+            if (AgentSessions.FirstOrDefault() == sessionView)
+            {
+                History = new HistoryViewModel(
+                    history.StateTransitions,
+                    history.PolicyValidations,
+                    history.ApprovalDecisions,
+                    history.Verifications,
+                    history.LegacySafetyDecisions);
+                OnPropertyChanged(nameof(History));
+            }
         }
         catch (OperationCanceledException) when (taskCancellation.IsCancellationRequested)
         {
-            ErrorMessage = "Task cancelled. Operations already started may have taken effect; check history and your files.";
+            sessionView.Status = "Cancelled";
+            sessionView.ErrorMessage = "Task cancelled. Operations already started may have taken effect.";
+            ErrorMessage = sessionView.ErrorMessage;
         }
         catch (Exception exception)
         {
+            sessionView.Status = "Failed";
+            sessionView.ErrorMessage = exception.Message;
             ErrorMessage = exception.Message;
         }
         finally
         {
-            _currentTaskCancellation = null;
+            lock (_activeRunsLock)
+            {
+                _activeRuns.Remove(sessionView.SessionId);
+                if (ReferenceEquals(_currentTaskCancellation, taskCancellation))
+                    _currentTaskCancellation = null;
+                IsRunning = _activeRuns.Count > 0;
+            }
             ProgressMessage = string.Empty;
-            IsRunning = false;
+        }
+    }
+
+    /// <summary>Builds a bounded web application in the isolated Jarvis Build workspace.</summary>
+    public async Task RunBuildAsync(string prompt, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            BuildStatus = "Enter an application request.";
+            return;
+        }
+        await RunPromptAsync(prompt, cancellationToken).ConfigureAwait(true);
+        if (Task is not null)
+        {
+            BuildStatus = Task.FinalState == TaskState.Completed
+                ? $"Build completed: {Task.FinalMessage}"
+                : $"Build did not complete: {Task.FinalState}.";
+        }
+        else
+        {
+            BuildStatus = ErrorMessage ?? "The build request did not produce a result.";
         }
     }
 
@@ -207,9 +272,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return null;
         }
 
-        if (IsRunning)
-            throw new InvalidOperationException("A Jarvis operation is already running.");
-
         cancellationToken.ThrowIfCancellationRequested();
         if (BrowserAddressPolicy.LooksLikeExplicitAddress(target))
         {
@@ -222,7 +284,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return null;
         }
 
-        IsRunning = true;
         ProgressMessage = "Resolving the browser destination with the local Ollama model...";
         ErrorMessage = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -270,7 +331,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             _currentTaskCancellation = null;
             ProgressMessage = string.Empty;
-            IsRunning = false;
         }
 
         return null;
@@ -287,10 +347,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return (null, ErrorMessage);
         }
 
-        if (IsRunning)
-            throw new InvalidOperationException("A Jarvis operation is already running.");
-
-        IsRunning = true;
         ProgressMessage = "Preparing a search query with the local Ollama model...";
         ErrorMessage = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -319,7 +375,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             _currentTaskCancellation = null;
             ProgressMessage = string.Empty;
-            IsRunning = false;
         }
 
         return (null, ErrorMessage);
@@ -463,7 +518,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             .ConsumeSearch(record);
 
     /// <summary>Requests cancellation of the active task, if any.</summary>
-    public void CancelCurrentTask() => _currentTaskCancellation?.Cancel();
+    public void CancelCurrentTask()
+    {
+        lock (_activeRunsLock)
+        {
+            var cancellation = _activeRuns.Values.FirstOrDefault();
+            cancellation?.Cancel();
+        }
+    }
+
+    /// <summary>Cancels every currently running agent session.</summary>
+    public void CancelAllTasks()
+    {
+        lock (_activeRunsLock)
+        {
+            foreach (var cancellation in _activeRuns.Values.ToArray())
+                cancellation.Cancel();
+        }
+    }
 
     /// <summary>Loads and summarizes only the selected mail.</summary>
     public async Task ExplainSelectedMailAsync(CancellationToken cancellationToken = default)
@@ -481,10 +553,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (IsRunning)
-            throw new InvalidOperationException("A Jarvis task is already running.");
-
-        IsRunning = true;
         ErrorMessage = null;
         MailDetail = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -519,13 +587,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             _currentTaskCancellation = null;
             ProgressMessage = string.Empty;
-            IsRunning = false;
         }
     }
 
     private async Task RunMailPromptAsync(GmailPromptRequest request, CancellationToken cancellationToken)
     {
-        IsRunning = true;
         ErrorMessage = null;
         MailResults.Clear();
         SelectedMail = null;
@@ -574,7 +640,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             _currentTaskCancellation = null;
             ProgressMessage = string.Empty;
-            IsRunning = false;
         }
     }
 

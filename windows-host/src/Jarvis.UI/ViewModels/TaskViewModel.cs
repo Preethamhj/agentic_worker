@@ -2,6 +2,8 @@ using Jarvis.Contracts;
 using Jarvis.Composition;
 using Jarvis.Core;
 using Jarvis.Infrastructure;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace Jarvis.UI.ViewModels;
 
@@ -74,3 +76,83 @@ public sealed class TaskViewModel
 
 /// <summary>One read-only verification-stage row.</summary>
 public sealed record VerificationStageViewModel(string StepId, string Name, string Status, string Reason);
+
+/// <summary>Independent in-memory presentation state for one agent session.</summary>
+public sealed class AgentSessionViewModel : INotifyPropertyChanged
+{
+    private string _status;
+    private string? _errorMessage;
+    private TaskViewModel? _task;
+
+    public AgentSessionViewModel(string sessionId, string prompt)
+    {
+        SessionId = sessionId;
+        Prompt = prompt;
+        _status = "Starting";
+    }
+
+    public string SessionId { get; }
+
+    public string Prompt { get; }
+
+    public string Status
+    {
+        get => _status;
+        set
+        {
+            if (_status == value)
+                return;
+            _status = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
+        }
+    }
+
+    public string? ErrorMessage
+    {
+        get => _errorMessage;
+        set
+        {
+            if (_errorMessage == value)
+                return;
+            _errorMessage = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ErrorMessage)));
+        }
+    }
+
+    public TaskViewModel? Task
+    {
+        get => _task;
+        set
+        {
+            if (ReferenceEquals(_task, value))
+                return;
+            _task = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Task)));
+        }
+    }
+
+    /// <summary>Creates a copyable, plain-text summary of this session.</summary>
+    public string GetCopyText()
+    {
+        var lines = new List<string>
+        {
+            $"Session: {SessionId}",
+            $"Status: {Status}",
+            $"Prompt: {Prompt}"
+        };
+        if (Task is not null)
+        {
+            lines.Add($"Task: {Task.TaskId}");
+            lines.Add($"State: {Task.FinalState}");
+            lines.Add($"Result: {Task.FinalMessage}");
+            lines.Add($"Message: {Task.StatusMessage}");
+            foreach (var reason in Task.Reasons)
+                lines.Add($"Verifier: {reason}");
+        }
+        if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            lines.Add($"Error: {ErrorMessage}");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}

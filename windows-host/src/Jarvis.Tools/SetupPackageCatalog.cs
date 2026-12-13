@@ -7,7 +7,8 @@ public sealed record SetupPackageDefinition(
     string PackageId,
     string DisplayName,
     string Version,
-    Uri ArchiveUri,
+    string SourceType,
+    Uri? ArchiveUri,
     string ArchiveSha256,
     string ArchiveRoot,
     string Host,
@@ -92,11 +93,31 @@ public sealed class SetupPackageCatalog
         var packageId = RequiredString(entry, "package_id");
         var displayName = RequiredString(entry, "display_name");
         var packageVersion = RequiredString(entry, "version");
-        var archiveUrl = RequiredString(entry, "archive_url");
+        var sourceType = RequiredString(entry, "source_type");
+        if (sourceType is not ("network" or "offline"))
+            throw new InvalidDataException("Package source_type must be network or offline.");
         var sha256 = RequiredString(entry, "archive_sha256");
         var archiveRoot = RequiredString(entry, "archive_root");
-        var host = RequiredString(entry, "host");
-        var pathPrefix = RequiredString(entry, "path_prefix");
+        var host = string.Empty;
+        var pathPrefix = string.Empty;
+        Uri? archiveUri = null;
+        if (sourceType == "network")
+        {
+            var archiveUrl = RequiredString(entry, "archive_url");
+            host = RequiredString(entry, "host");
+            pathPrefix = RequiredString(entry, "path_prefix");
+            if (!Uri.TryCreate(archiveUrl, UriKind.Absolute, out archiveUri)
+                || archiveUri.Scheme != Uri.UriSchemeHttps
+                || archiveUri.Port != 443
+                || !string.Equals(archiveUri.Host, host, StringComparison.OrdinalIgnoreCase)
+                || !string.IsNullOrEmpty(archiveUri.UserInfo)
+                || !string.IsNullOrEmpty(archiveUri.Query)
+                || !string.IsNullOrEmpty(archiveUri.Fragment)
+                || !archiveUri.AbsolutePath.StartsWith(pathPrefix, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Package archive URL must be a fixed credential-free HTTPS URL.");
+            }
+        }
 
         if (!System.Text.RegularExpressions.Regex.IsMatch(
                 packageId,
@@ -104,17 +125,6 @@ public sealed class SetupPackageCatalog
                 System.Text.RegularExpressions.RegexOptions.CultureInvariant))
         {
             throw new InvalidDataException("Invalid package ID.");
-        }
-        if (!Uri.TryCreate(archiveUrl, UriKind.Absolute, out var archiveUri)
-            || archiveUri.Scheme != Uri.UriSchemeHttps
-            || archiveUri.Port != 443
-            || !string.Equals(archiveUri.Host, host, StringComparison.OrdinalIgnoreCase)
-            || !string.IsNullOrEmpty(archiveUri.UserInfo)
-            || !string.IsNullOrEmpty(archiveUri.Query)
-            || !string.IsNullOrEmpty(archiveUri.Fragment)
-            || !archiveUri.AbsolutePath.StartsWith(pathPrefix, StringComparison.Ordinal))
-        {
-            throw new InvalidDataException("Package archive URL must be a fixed credential-free HTTPS URL.");
         }
         if (!System.Text.RegularExpressions.Regex.IsMatch(
                 sha256,
@@ -157,6 +167,7 @@ public sealed class SetupPackageCatalog
             packageId,
             displayName,
             packageVersion,
+            sourceType,
             archiveUri,
             sha256.ToLowerInvariant(),
             archiveRoot,
